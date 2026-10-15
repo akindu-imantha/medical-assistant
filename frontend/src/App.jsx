@@ -1,6 +1,7 @@
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import UploadReport from "./components/UploadReport";
+import usePageTransition from "./hooks/usePageTransition";
 import "./App.css";
 
 function Icon({ name }) {
@@ -21,19 +22,10 @@ const steps = [
 ];
 
 function App() {
-  const [view, setView] = useState("home");
-  const mainRef = useRef(null);
-  const previousView = useRef("home");
+  const { view, phase, navigate, mainRef, contentRef, transitionStyle } = usePageTransition();
+  const isChangingPage = phase !== "idle";
   const [message, setMessage] = useState("Connecting...");
   const [status, setStatus] = useState("loading");
-
-  useEffect(() => {
-    if (previousView.current !== view) {
-      mainRef.current?.focus();
-      window.scrollTo(0, 0);
-      previousView.current = view;
-    }
-  }, [view]);
 
   useEffect(() => {
     async function checkBackend() {
@@ -65,20 +57,33 @@ function App() {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="site-header">
         <div className="page-width header-content">
-          <a className="brand" href="#home" onClick={() => setView("home")} aria-label="AI Medical Report Assistant home">
+          <a className="brand" href="#home" onClick={(event) => {
+            event.preventDefault();
+            navigate("home");
+            if (view === "home" && !isChangingPage) window.scrollTo(0, 0);
+          }} aria-disabled={isChangingPage} aria-label="AI Medical Report Assistant home">
             <span className="brand-mark" aria-hidden="true">+</span>
             <span>AI Medical<span className="brand-subtitle">Report Assistant</span></span>
           </a>
-          <nav className="navigation" aria-label="Main navigation">
-            <button type="button" onClick={() => setView("home")} aria-current={view === "home" ? "page" : undefined}>Home</button>
-            <button type="button" onClick={() => setView("upload")} aria-current={view === "upload" ? "page" : undefined}>Reports</button>
+          <nav className="navigation" data-view={view} aria-label="Main navigation">
+            <button type="button" onClick={() => navigate("home")} aria-disabled={isChangingPage} aria-current={view === "home" ? "page" : undefined}>Home</button>
+            <button type="button" onClick={() => navigate("upload")} aria-disabled={isChangingPage} aria-current={view === "upload" ? "page" : undefined}>Reports</button>
             <button type="button" disabled title="Help — coming soon">Help<span className="sr-only"> (coming soon)</span></button>
           </nav>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1} ref={mainRef}>
+      <main
+        id="main-content"
+        className={`page-shell${isChangingPage ? " is-transitioning" : ""}`}
+        style={transitionStyle}
+        tabIndex={-1}
+        ref={mainRef}
+        aria-busy={isChangingPage}
+        aria-labelledby={view === "home" ? "hero-title" : "upload-title"}
+      >
+        <div className={`page-content page-${phase}`} ref={contentRef} inert={isChangingPage}>
         {view === "upload" ? (
-          <UploadReport onBack={() => setView("home")} />
+          <UploadReport onBack={() => navigate("home")} />
         ) : (
           <>
         <section className="hero page-width" aria-labelledby="hero-title">
@@ -87,7 +92,7 @@ function App() {
             <h1 id="hero-title">Understand Your Medical Reports <span>with Confidence</span></h1>
             <p className="hero-description">Medical language can feel overwhelming. We’re creating a simpler way to understand your reports, explore unfamiliar terms, and prepare for conversations with your healthcare professional.</p>
             <div className="hero-actions">
-              <button className="upload-button" type="button" onClick={() => setView("upload")} aria-describedby="upload-note"><Icon name="upload" />Upload Report</button>
+              <button className="upload-button" type="button" onClick={() => navigate("upload")} aria-describedby="upload-note"><Icon name="upload" />Upload Report</button>
               <a className="how-link" href="#how-it-works">See how it works <Icon name="arrow" /></a>
             </div>
             <p className="availability-note" id="upload-note">Try file selection with a demonstration report. Processing is coming soon.</p>
@@ -120,6 +125,7 @@ function App() {
         </section>
           </>
         )}
+        </div>
       </main>
       <footer className="site-footer">
         <div className="page-width footer-content">

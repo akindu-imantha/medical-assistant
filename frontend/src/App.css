@@ -25,9 +25,30 @@
   line-height: 1;
 }
 .brand-subtitle { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; letter-spacing: 1.1px; color: var(--muted); }
-.navigation { gap: 32px; }
+.navigation {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 240px;
+  flex-shrink: 0;
+}
+.navigation::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 12px;
+  width: calc(100% / 3 - 24px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--teal);
+  pointer-events: none;
+  transition: transform 160ms ease-in-out;
+}
+.navigation[data-view="upload"]::after { transform: translateX(calc(100% + 24px)); }
 .navigation a, .navigation button { padding: 12px 2px; border: 0; background: transparent; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; }
-.navigation [aria-current="page"] { color: var(--teal); box-shadow: 0 2px var(--teal); }
+.navigation [aria-current="page"] { color: var(--teal); }
+.navigation button { border-radius: 6px; }
+.navigation button:focus-visible { background: #eff8f4; }
 .navigation button:not(:disabled) { cursor: pointer; }
 .navigation button:disabled { cursor: not-allowed; }
 
@@ -109,7 +130,6 @@
 @media (max-width: 760px) {
   .page-width { width: calc(100% - 40px); }
   .header-content { min-height: 88px; gap: 20px; flex-wrap: wrap; padding-block: 20px; }
-  .navigation { gap: 24px; }
   .hero { grid-template-columns: 1fr; gap: 52px; padding-block: 48px 60px; }
   .hero h1 { max-width: 590px; font-size: clamp(36px, 7.5vw, 50px); letter-spacing: -1.5px; }
   .hero-description { max-width: 590px; }
@@ -123,11 +143,65 @@
 }
 
 @media (max-width: 400px) {
-  .navigation { width: 100%; justify-content: space-between; }
+  .navigation { width: 100%; }
   .eyebrow { font-size: 10px; letter-spacing: 1.2px; }
   .hero-actions { align-items: flex-start; flex-direction: column; gap: 12px; }
   .report-preview { padding: 18px; }
   .preview-topline { letter-spacing: 0.5px; }
   .preview-highlight { padding: 12px 8px; gap: 8px; }
   .conversation-note { right: -8px; padding: 14px; gap: 8px; }
+}
+
+/* Keep one page mounted and ease the footer into the new page's height. */
+.page-shell {
+  transition: height var(--page-enter-duration) ease-in-out;
+}
+.page-shell.is-transitioning { overflow: clip; }
+.page-content { display: flow-root; }
+.page-exiting { animation: page-exit var(--page-exit-duration) ease-in both; }
+.page-entering { animation: page-enter var(--page-enter-duration) ease-out both; }
+
+@keyframes page-exit {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-5px); }
+}
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Focus outlines remain immediate; only decorative changes are animated. */
+.homepage :is(.upload-button, .secondary-button, .remove-button, .back-button,
+  .how-link, .brand, .navigation button) {
+  transition: background-color 160ms ease, color 160ms ease,
+    box-shadow 160ms ease, transform 160ms ease;
+}
+.homepage :is(.upload-button, .secondary-button, .remove-button):focus-visible:not(:disabled) {
+  box-shadow: 0 3px 12px #18483b18;
+}
+.back-button:focus-visible, .how-link:focus-visible { color: #185447; }
+
+@media (hover: hover) {
+  .navigation button:hover:not(:disabled):not([aria-disabled="true"]) { background: #eff8f4; }
+  .brand:hover:not([aria-disabled="true"]), .back-button:hover { color: #185447; }
+  .homepage :is(.upload-button, .secondary-button, .remove-button):hover:not(:disabled) {
+    box-shadow: 0 3px 12px #18483b18;
+    transform: translateY(-1px);
+  }
+}
+.homepage :is(.upload-button, .secondary-button, .remove-button):active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-shell, .page-content, .navigation::after,
+  .homepage :is(.upload-button, .secondary-button, .remove-button, .back-button,
+    .how-link, .brand, .navigation button) {
+    animation: none;
+    transition: none;
+  }
+  .homepage :is(.upload-button, .secondary-button, .remove-button):hover:not(:disabled) {
+    transform: none;
+  }
 }
