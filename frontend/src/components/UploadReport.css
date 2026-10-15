@@ -1,0 +1,206 @@
+.upload-view {
+  max-width: 900px;
+  padding-block: 40px 72px;
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.upload-heading h1 {
+  margin: 0 0 18px;
+  font-size: clamp(30px, 4vw, 42px);
+  line-height: 1.2;
+  letter-spacing: -1.2px;
+}
+
+.upload-heading .eyebrow { margin-bottom: 14px; }
+
+.upload-heading > p:last-child {
+  max-width: 650px;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.privacy-notice {
+  margin-block: 28px;
+  padding: 20px 24px;
+  border: 1px solid #d7e9e0;
+  border-radius: 12px;
+  background: #eff8f4;
+  color: var(--teal);
+  font-size: 14px;
+}
+
+.privacy-notice p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.upload-panel {
+  padding: 32px;
+  border: 1px solid #e3ebe6;
+  border-radius: 20px;
+  background: white;
+}
+
+.drop-zone {
+  padding: 40px 24px;
+  border: 2px dashed #8eafa2;
+  border-radius: 14px;
+  background: #f7faf8;
+  text-align: center;
+}
+
+.drop-zone.is-dragging,
+.drop-zone:focus-within {
+  border-color: var(--teal);
+  background: #eaf5ef;
+}
+
+.drop-zone.has-error { border-color: #a44335; }
+
+.upload-area-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 20px;
+  border-radius: 18px;
+  background: #e1f0e8;
+  color: var(--teal);
+}
+
+.drop-zone h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.4;
+}
+
+.drop-zone > p {
+  margin: 10px 0 22px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.drop-zone .file-requirements {
+  margin: 18px 0 0;
+  font-size: 12px;
+}
+
+.file-error {
+  margin-top: 18px;
+  padding: 14px 18px;
+  border: 1px solid #eac7bf;
+  border-radius: 10px;
+  background: #fff3ef;
+  color: #923e30;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.file-error p { margin: 0; }
+
+.selected-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 24px;
+  padding: 22px;
+  border: 1px solid #d7e9e0;
+  border-radius: 12px;
+  background: #f7faf8;
+}
+
+.file-details { min-width: 0; }
+
+.file-label {
+  margin: 0 0 8px;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.file-name {
+  margin: 0 0 14px;
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.file-metadata {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.file-metadata > div { display: flex; gap: 8px; }
+.file-metadata dt { font-weight: 600; }
+.file-metadata dd { margin: 0; overflow-wrap: anywhere; }
+.file-actions { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+
+.secondary-button, .remove-button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #a8c3b8;
+  border-radius: 8px;
+  background: white;
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondary-button:hover { background: #eaf5ef; }
+.remove-button { border-color: transparent; background: transparent; color: #923e30; }
+.remove-button:hover { background: #fff3ef; }
+
+.selection-note {
+  margin: 22px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.processing-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 24px;
+  border-top: 1px solid #e3ebe6;
+}
+
+.processing-notice p {
+  max-width: 470px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+@media (max-width: 600px) {
+  .upload-view { padding-block: 24px 44px; }
+  .upload-panel { padding: 18px; }
+  .drop-zone { padding: 28px 16px; }
+  .privacy-notice { padding: 18px; }
+  .selected-file { align-items: stretch; flex-direction: column; padding: 18px; }
+  .file-actions { flex-direction: row; flex-wrap: wrap; }
+  .processing-notice { align-items: stretch; flex-direction: column; gap: 16px; }
+}
