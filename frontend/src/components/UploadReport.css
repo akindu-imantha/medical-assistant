@@ -195,7 +195,34 @@
   line-height: 1.7;
 }
 
+.sample-preview-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 24px;
+  padding: 24px;
+  border: 1px solid #d7e9e0;
+  border-radius: 16px;
+  background: #eff8f4;
+}
+
+.sample-preview-prompt h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.sample-preview-prompt p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.sample-preview-prompt button { flex-shrink: 0; }
+
 @media (max-width: 600px) {
+  .sample-preview-prompt { flex-direction: column; align-items: stretch; padding: 18px; }
   .upload-view { padding-block: 24px 44px; }
   .upload-panel { padding: 18px; }
   .drop-zone { padding: 28px 16px; }

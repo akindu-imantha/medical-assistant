@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import UploadReport from "./components/UploadReport";
+import ReportsView from "./components/ReportsView";
 import usePageTransition from "./hooks/usePageTransition";
 import "./App.css";
 
@@ -24,6 +24,11 @@ const steps = [
 function App() {
   const { view, phase, navigate, mainRef, contentRef, transitionStyle } = usePageTransition();
   const isChangingPage = phase !== "idle";
+  const pageTitleId = {
+    home: "hero-title",
+    upload: "upload-title",
+    explanation: "explanation-title",
+  }[view];
   const [message, setMessage] = useState("Connecting...");
   const [status, setStatus] = useState("loading");
 
@@ -65,9 +70,9 @@ function App() {
             <span className="brand-mark" aria-hidden="true">+</span>
             <span>AI Medical<span className="brand-subtitle">Report Assistant</span></span>
           </a>
-          <nav className="navigation" data-view={view} aria-label="Main navigation">
+          <nav className="navigation" data-view={view === "home" ? "home" : "upload"} aria-label="Main navigation">
             <button type="button" onClick={() => navigate("home")} aria-disabled={isChangingPage} aria-current={view === "home" ? "page" : undefined}>Home</button>
-            <button type="button" onClick={() => navigate("upload")} aria-disabled={isChangingPage} aria-current={view === "upload" ? "page" : undefined}>Reports</button>
+            <button type="button" onClick={() => navigate("upload")} aria-disabled={isChangingPage} aria-current={view !== "home" ? "page" : undefined}>Reports</button>
             <button type="button" disabled title="Help — coming soon">Help<span className="sr-only"> (coming soon)</span></button>
           </nav>
         </div>
@@ -79,11 +84,11 @@ function App() {
         tabIndex={-1}
         ref={mainRef}
         aria-busy={isChangingPage}
-        aria-labelledby={view === "home" ? "hero-title" : "upload-title"}
+        aria-labelledby={pageTitleId}
       >
         <div className={`page-content page-${phase}`} ref={contentRef} inert={isChangingPage}>
-        {view === "upload" ? (
-          <UploadReport onBack={() => navigate("home")} />
+        {view !== "home" ? (
+          <ReportsView view={view} onNavigate={navigate} />
         ) : (
           <>
         <section className="hero page-width" aria-labelledby="hero-title">

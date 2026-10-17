@@ -2,9 +2,8 @@ import { useRef, useState } from "react";
 import { formatFileSize, getReportFileError, REPORT_FILE_ACCEPT } from "../utils/reportFile";
 import "./UploadReport.css";
 
-function UploadReport({ onBack }) {
-  // The File object stays in memory and is discarded when this view closes.
-  const [selectedFile, setSelectedFile] = useState(null);
+function UploadReport({ selectedFile, onFileChange, onBack, onViewSample }) {
+  // ReportsView holds the in-memory selection while the sample is open.
   const [error, setError] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -26,7 +25,7 @@ function UploadReport({ onBack }) {
       return;
     }
 
-    setSelectedFile(file);
+    onFileChange(file);
     setError("");
     setAnnouncement(`${file.name} selected. No file has been uploaded or processed.`);
   }
@@ -58,7 +57,7 @@ function UploadReport({ onBack }) {
   }
 
   function removeFile() {
-    setSelectedFile(null);
+    onFileChange(null);
     setError("");
     setAnnouncement("File removed. Choose another demonstration report when you’re ready.");
     inputRef.current.value = "";
@@ -147,12 +146,22 @@ function UploadReport({ onBack }) {
           </section>
         )}
 
-        <p className="selection-note">Your selection stays in memory only. Returning Home or refreshing clears it. File type and size checks help you choose a file; they do not verify its contents or guarantee safety.</p>
+        <p className="selection-note">Your selection stays in memory while you view the sample explanation. Returning Home or refreshing clears it. File type and size checks help you choose a file; they do not verify its contents or guarantee safety.</p>
         <div className="processing-notice">
           <p id="processing-note">Report processing is not yet available. No report has been uploaded or analyzed.</p>
           <button className="upload-button" type="button" disabled aria-describedby="processing-note">Continue</button>
         </div>
       </div>
+
+      <section className="sample-preview-prompt" aria-labelledby="sample-preview-title">
+        <div>
+          <h2 id="sample-preview-title">Explore a sample explanation</h2>
+          <p id="sample-preview-note">Open a fictional, prewritten example. No file is required, and your selected file will not be read or analyzed.</p>
+        </div>
+        <button className="secondary-button" type="button" onClick={onViewSample} aria-describedby="sample-preview-note">
+          View Sample Explanation
+        </button>
+      </section>
     </section>
   );
 }
