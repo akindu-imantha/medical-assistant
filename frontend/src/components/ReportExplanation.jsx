@@ -2,7 +2,7 @@ import ExplanationSection from "./ExplanationSection";
 import { appointmentQuestions, exampleTerms, reportParts, sampleReport } from "../data/sampleExplanation";
 import "./ReportExplanation.css";
 
-export default function ReportExplanation({ onBack }) {
+export default function ReportExplanation({ onBack, onPrepare }) {
   return (
     <section className="explanation-view page-width" aria-labelledby="explanation-title">
       <button className="back-button" type="button" onClick={onBack}>
@@ -54,6 +54,12 @@ export default function ReportExplanation({ onBack }) {
           <ul className="appointment-questions">
             {appointmentQuestions.map((question) => <li key={question}>{question}</li>)}
           </ul>
+          <div className="preparation-link">
+            <p className="section-introduction">Build a personal question checklist and explore a fictional provider directory. No booking is available.</p>
+            <button className="secondary-button" type="button" onClick={onPrepare}>
+              Appointment Preparation
+            </button>
+          </div>
         </ExplanationSection>
 
         <ExplanationSection id="educational-disclaimer" number="04" title="For education, not clinical decisions">

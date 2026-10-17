@@ -28,6 +28,7 @@ function App() {
     home: "hero-title",
     upload: "upload-title",
     explanation: "explanation-title",
+    preparation: "preparation-title",
   }[view];
   const [message, setMessage] = useState("Connecting...");
   const [status, setStatus] = useState("loading");

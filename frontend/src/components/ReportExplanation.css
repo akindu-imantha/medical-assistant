@@ -111,6 +111,7 @@
 .appointment-questions { display: grid; gap: 16px; margin: 22px 0 0; padding-left: 22px; }
 .appointment-questions li { padding-left: 6px; font-size: 14px; line-height: 1.7; }
 .appointment-questions li::marker { color: var(--teal); }
+.preparation-link { display: grid; justify-items: start; gap: 14px; margin-top: 24px; }
 
 @media (max-width: 700px) {
   .sample-document, .report-parts { grid-template-columns: 1fr; }
