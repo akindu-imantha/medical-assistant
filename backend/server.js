@@ -1,10 +1,8 @@
 
 require("dotenv").config();
 
-const express = require("express");
-const cors = require("cors");
-
-const app = express();
+const { createApp } = require("./app");
+const app = createApp();
 
 const PORT = process.env.PORT || 5000;
 const GROQ_API_URL = "https://api.groq.com/openai/v1";
