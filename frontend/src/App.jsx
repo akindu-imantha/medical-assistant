@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import ReportsView from "./components/ReportsView";
 import usePageTransition from "./hooks/usePageTransition";
+import { translate as t } from "./utils/i18n";
 import "./App.css";
 
 function Icon({ name }) {
@@ -22,6 +23,13 @@ const steps = [
 ];
 
 function App() {
+  const [language, setLanguage] = useState(() => localStorage.getItem("app-language") === "si" ? "si" : "en");
+  function changeLanguage() {
+    const nextLanguage = language === "en" ? "si" : "en";
+    setLanguage(nextLanguage);
+    localStorage.setItem("app-language", nextLanguage);
+    document.documentElement.lang = nextLanguage;
+  }
   const { view, phase, navigate, mainRef, contentRef, transitionStyle } = usePageTransition();
   const isChangingPage = phase !== "idle";
   const pageTitleId = {
@@ -59,7 +67,7 @@ function App() {
   }, []);
 
   return (
-    <div className="homepage" id="home">
+    <div className="homepage" id="home" lang={language}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="site-header">
         <div className="page-width header-content">
@@ -72,9 +80,9 @@ function App() {
             <span>AI Medical<span className="brand-subtitle">Report Assistant</span></span>
           </a>
           <nav className="navigation" data-view={view === "home" ? "home" : "upload"} aria-label="Main navigation">
-            <button type="button" onClick={() => navigate("home")} aria-disabled={isChangingPage} aria-current={view === "home" ? "page" : undefined}>Home</button>
-            <button type="button" onClick={() => navigate("upload")} aria-disabled={isChangingPage} aria-current={view !== "home" ? "page" : undefined}>Reports</button>
-            <button type="button" disabled title="Help — coming soon">Help<span className="sr-only"> (coming soon)</span></button>
+            <button type="button" onClick={() => navigate("home")} aria-disabled={isChangingPage} aria-current={view === "home" ? "page" : undefined}>{t("Home", language)}</button>
+            <button type="button" onClick={() => navigate("upload")} aria-disabled={isChangingPage} aria-current={view !== "home" ? "page" : undefined}>{t("Reports", language)}</button>
+            <button className="language-toggle" type="button" onClick={changeLanguage} aria-label={language === "en" ? "Switch language to Sinhala" : "භාෂාව English වෙත මාරු කරන්න"}>{language === "en" ? "සිංහල" : "English"}</button>
           </nav>
         </div>
       </header>
@@ -89,19 +97,19 @@ function App() {
       >
         <div className={`page-content page-${phase}`} ref={contentRef} inert={isChangingPage}>
         {view !== "home" ? (
-          <ReportsView view={view} onNavigate={navigate} />
+          <ReportsView view={view} onNavigate={navigate} language={language} />
         ) : (
           <>
         <section className="hero page-width" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <p className="eyebrow"><span aria-hidden="true"></span>Clarity for your health journey</p>
-            <h1 id="hero-title">Understand Your Medical Reports <span>with Confidence</span></h1>
-            <p className="hero-description">Medical language can feel overwhelming. We’re creating a simpler way to understand your reports, explore unfamiliar terms, and prepare for conversations with your healthcare professional.</p>
+            <p className="eyebrow"><span aria-hidden="true"></span>{t("Clarity for your health journey", language)}</p>
+            <h1 id="hero-title">{t("Understand Your Medical Reports", language)} <span>{t("with Confidence", language)}</span></h1>
+            <p className="hero-description">{t("Medical language can feel overwhelming. We’re creating a simpler way to understand your reports, explore unfamiliar terms, and prepare for conversations with your healthcare professional.", language)}</p>
             <div className="hero-actions">
-              <button className="upload-button" type="button" onClick={() => navigate("upload")} aria-describedby="upload-note"><Icon name="upload" />Upload Report</button>
-              <a className="how-link" href="#how-it-works">See how it works <Icon name="arrow" /></a>
+              <button className="upload-button" type="button" onClick={() => navigate("upload")} aria-describedby="upload-note"><Icon name="upload" />{t("Upload Report", language)}</button>
+              <a className="how-link" href="#how-it-works">{t("See how it works", language)} <Icon name="arrow" /></a>
             </div>
-            <p className="availability-note" id="upload-note">Analyze a synthetic demonstration report and get a plain-language explanation.</p>
+            <p className="availability-note" id="upload-note">{t("Analyze a synthetic demonstration report and get a plain-language explanation.", language)}</p>
           </div>
           <div className="hero-visual" aria-hidden="true">
             <div className="visual-orbit orbit-one"></div>
@@ -118,12 +126,12 @@ function App() {
         </section>
         <section className="how-section" id="how-it-works" aria-labelledby="how-title">
           <div className="page-width">
-            <div className="section-heading"><p className="eyebrow">A simpler way forward</p><h2 id="how-title">How It Works</h2><p>Designed to help you move from unfamiliar words to more informed conversations.</p></div>
+            <div className="section-heading"><p className="eyebrow">{t("A simpler way forward", language)}</p><h2 id="how-title">{t("How It Works", language)}</h2><p>{t("Designed to help you move from unfamiliar words to more informed conversations.", language)}</p></div>
             <div className="steps-grid">
               {steps.map((step, index) => (
                 <article className="step-card" key={step.title}>
                   <div className="step-topline"><span className="step-icon"><Icon name={step.icon} /></span><span className="step-number">0{index + 1}</span></div>
-                  <h3>{step.title}</h3><p>{step.description}</p>
+                  <h3>{t(step.title, language)}</h3><p>{t(step.description, language)}</p>
                 </article>
               ))}
             </div>
@@ -135,10 +143,10 @@ function App() {
       </main>
       <footer className="site-footer">
         <div className="page-width footer-content">
-          <div className="footer-disclaimer"><p className="footer-label">Understanding supports better conversations.</p><p>This tool is for educational information only and is not a substitute for professional medical advice, diagnosis, or treatment. Discuss your reports with a qualified healthcare professional.</p></div>
+          <div className="footer-disclaimer"><p className="footer-label">{t("Understanding supports better conversations.", language)}</p><p>{t("This tool is for educational information only and is not a substitute for professional medical advice, diagnosis, or treatment. Discuss your reports with a qualified healthcare professional.", language)}</p></div>
           <div className={`connection-status ${status}`} role="status" title={message}>
             <span className="status-dot" aria-hidden="true"></span>
-            {status === "connected" ? "Connected" : status === "error" ? "Offline" : "Connecting…"}
+            {status === "connected" ? t("Connected", language) : status === "error" ? t("Offline", language) : t("Connecting…", language)}
           </div>
         </div>
       </footer>

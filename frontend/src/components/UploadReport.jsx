@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatFileSize, getReportFileError, REPORT_FILE_ACCEPT } from "../utils/reportFile";
+import { translate as t } from "../utils/i18n";
 import "./UploadReport.css";
 
 const analysisSections = {
@@ -18,13 +19,13 @@ function toPointList(value, fallback) {
   return cleaned.length ? cleaned : [fallback];
 }
 
-function UploadReport({ selectedFile, onFileChange, onBack, onViewSample }) {
+function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, language }) {
   // ReportsView holds the in-memory selection while the sample is open.
   const [error, setError] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [analysisLanguage, setAnalysisLanguage] = useState("si");
+  const [analysisLanguage, setAnalysisLanguage] = useState(language);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const [analysisError, setAnalysisError] = useState("");
@@ -36,6 +37,24 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample }) {
   const inputRef = useRef(null);
   const browseRef = useRef(null);
   const dragDepth = useRef(0);
+
+  useEffect(() => {
+    setAnalysisLanguage(language);
+    if (analysis) {
+      setAnalysis(null);
+      setFollowUpAnswers([]);
+      setAnalysisError(t("Language changed. Analyze the report again to see the explanation in the selected language.", language));
+    }
+  }, [language]);
+
+  function handleAnalysisLanguageChange(nextLanguage) {
+    setAnalysisLanguage(nextLanguage);
+    if (analysis) {
+      setAnalysis(null);
+      setFollowUpAnswers([]);
+      setAnalysisError(t("Language changed. Analyze the report again to see the explanation in the selected language.", nextLanguage));
+    }
+  }
 
   function selectFiles(files) {
     setAnnouncement("");
@@ -164,12 +183,12 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample }) {
       <div className="upload-heading">
         <p className="eyebrow">Your report, one step at a time</p>
         <h1 id="upload-title">Choose your medical report</h1>
-        <p>Select a synthetic or demonstration report. It stays on this device until you confirm cloud analysis.</p>
+        <p>{t("Choose a synthetic or demonstration report. It stays on this device until you confirm cloud analysis.", language)}</p>
       </div>
 
       <aside className="privacy-notice" aria-labelledby="privacy-title">
-        <strong id="privacy-title">Prototype · demonstration files only</strong>
-        <p>Use synthetic or demonstration reports only. Analysis sends extracted report text or up to 3 page images to the configured cloud AI. Do not upload real patient reports or personal medical information.</p>
+        <strong id="privacy-title">{t("Prototype · demonstration files only", language)}</strong>
+        <p>{t("Use synthetic or demonstration reports only. Analysis sends extracted report text or up to 3 page images to the configured cloud AI. Do not upload real patient reports or personal medical information.", language)}</p>
       </aside>
 
       <div className="upload-panel">
@@ -240,8 +259,8 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample }) {
         <p className="selection-note">The selected file stays in browser memory. Returning Home or refreshing clears it. File type and size checks do not verify its contents or guarantee safety.</p>
         <div className="processing-notice">
           <div className="analysis-consent">
-            <label htmlFor="report-analysis-language">Explanation language</label>
-            <select id="report-analysis-language" value={analysisLanguage} onChange={(event) => setAnalysisLanguage(event.target.value)} disabled={isAnalyzing}>
+            <label htmlFor="report-analysis-language">{t("Explanation language", language)}</label>
+            <select id="report-analysis-language" value={analysisLanguage} onChange={(event) => handleAnalysisLanguageChange(event.target.value)} disabled={isAnalyzing}>
               <option value="si">සිංහල</option>
               <option value="en">English</option>
               <option value="singlish">Singlish</option>
@@ -260,7 +279,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample }) {
         {isAnalyzing && <p className="analysis-progress" role="status">Reading the report in your browser and preparing the cloud explanation…</p>}
         {analysis && (
           <section className="report-analysis-result" aria-labelledby="report-analysis-title" aria-live="polite">
-            <h2 id="report-analysis-title">{analysisLanguage === "en" ? "Report explanation" : analysisLanguage === "singlish" ? "Report eka pahadili kirima" : "වාර්තාවේ පැහැදිලි කිරීම"}</h2>
+            <h2 id="report-analysis-title">{t("Report explanation", language)}</h2>
             <div className="report-analysis-sections">
               {(analysisSections[analysisLanguage] || analysisSections.si).map(([key, title]) => (
                 <article className="report-analysis-section" key={key}>
@@ -283,12 +302,12 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample }) {
               ))}
             </div>
             <section className="report-analysis-section">
-              <h3>{analysisLanguage === "en" ? "Possible causes to discuss with a clinician" : analysisLanguage === "singlish" ? "Doctor kenek samaga discuss karanna sambhawya hethu" : "වෛද්‍යවරයෙකු සමඟ සාකච්ඡා කළ හැකි විය හැකි හේතු"}</h3>
-              {analysis.possible_causes?.length ? <ul>{analysis.possible_causes.map((cause, i) => <li key={`${cause.name}-${i}`}><strong>{cause.name}</strong> — {cause.reason} <span>{cause.uncertainty}</span></li>)}</ul> : <p>The report alone does not provide enough evidence to list a possible cause.</p>}
+              <h3>{t("Possible causes to discuss with a clinician", language)}</h3>
+              {analysis.possible_causes?.length ? <ul>{analysis.possible_causes.map((cause, i) => <li key={`${cause.name}-${i}`}><strong>{cause.name}</strong> — {cause.reason} <span>{cause.uncertainty}</span></li>)}</ul> : <p>{t("The report alone does not provide enough evidence to list a possible cause.", language)}</p>}
             </section>
             {analysis.follow_up_questions?.length > 0 && <form className="report-analysis-section" onSubmit={updateAnalysisWithAnswers}>
-              <h3>{analysisLanguage === "en" ? "Questions to refine the possibilities" : analysisLanguage === "singlish" ? "Sambhawya hethu pahadili karaganna prashna" : "විය හැකි හේතු පැහැදිලි කරගැනීමට ප්‍රශ්න"}</h3>
-              <p>Answer only what you are comfortable sharing. Do not include your name or contact details.</p>
+              <h3>{t("Questions to refine the possibilities", language)}</h3>
+              <p>{t("Answer only what you are comfortable sharing. Do not include your name or contact details.", language)}</p>
               {analysis.follow_up_questions.map((question, i) => <label key={i} className="follow-up-question"><strong>{i + 1}. {question}</strong><textarea maxLength={500} value={followUpAnswers[i] || ""} onChange={(event) => setFollowUpAnswers((answers) => answers.map((value, index) => index === i ? event.target.value : value))} /></label>)}
               <button className="secondary-button" disabled={isUpdatingAnalysis || followUpAnswers.every((answer) => !answer.trim())}>{isUpdatingAnalysis ? "Updating…" : "Update possible causes"}</button>
             </form>}

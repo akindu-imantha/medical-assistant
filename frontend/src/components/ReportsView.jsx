@@ -4,7 +4,7 @@ import ReportExplanation from "./ReportExplanation";
 import AppointmentPreparation from "./AppointmentPreparation";
 import { checklistReducer, createChecklist } from "../utils/appointmentPreparation";
 
-export default function ReportsView({ view, onNavigate }) {
+export default function ReportsView({ view, onNavigate, language }) {
   // Shared only within Reports: previewing keeps the selection, Home clears it.
   // The sample explanation never receives the File object or its metadata.
   const [selectedFile, setSelectedFile] = useState(null);
@@ -13,6 +13,7 @@ export default function ReportsView({ view, onNavigate }) {
   if (view === "preparation") {
     return (
       <AppointmentPreparation
+        language={language}
         questions={questions}
         dispatchQuestions={dispatchQuestions}
         onBack={() => onNavigate("explanation")}
@@ -23,6 +24,7 @@ export default function ReportsView({ view, onNavigate }) {
   if (view === "explanation") {
     return (
       <ReportExplanation
+        language={language}
         onBack={() => onNavigate("upload")}
         onPrepare={() => onNavigate("preparation")}
       />
@@ -31,6 +33,7 @@ export default function ReportsView({ view, onNavigate }) {
 
   return (
     <UploadReport
+      language={language}
       selectedFile={selectedFile}
       onFileChange={setSelectedFile}
       onBack={() => onNavigate("home")}

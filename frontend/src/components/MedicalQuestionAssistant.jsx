@@ -8,9 +8,8 @@ const languageOptions = [
   { value: "singlish", label: "Singlish" },
 ];
 
-export default function MedicalQuestionAssistant() {
+export default function MedicalQuestionAssistant({ language = "en" }) {
   const [connection, setConnection] = useState({ checking: true, available: false, message: "Checking cloud AI…" });
-  const [language, setLanguage] = useState("si");
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
   const [error, setError] = useState("");
@@ -94,10 +93,6 @@ export default function MedicalQuestionAssistant() {
       )}
 
       <form className="assistant-form" onSubmit={handleSubmit}>
-        <label htmlFor="assistant-language">{language === "si" ? "පිළිතුරු භාෂාව" : language === "singlish" ? "Pilithuru bhashawa" : "Reply language"}</label>
-        <select id="assistant-language" value={language} onChange={(event) => setLanguage(event.target.value)}>
-          {languageOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
 
         <label htmlFor="assistant-question">{language === "si" ? "ඔබේ සාමාන්‍ය ප්‍රශ්නය" : language === "singlish" ? "Oyage samanya prashnaya" : "Your general question"}</label>
         <textarea

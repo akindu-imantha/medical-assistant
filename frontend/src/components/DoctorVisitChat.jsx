@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { translate as t } from "../utils/i18n";
 import "./DoctorVisitChat.css";
 
 const questionSets = {
@@ -28,8 +29,7 @@ const labels = {
   singlish: { title: "Doctor visit ekata Q&A", start: "Prashna patan ganna", send: "Idiriyata", skip: "Skip karanna", finish: "Mage note eka hadanna", done: "Doctor ta pennanna oyage note eka", restart: "Ayeth patan ganna", copy: "Note eka copy karanna", copied: "Copy kala", placeholder: "Oyage wachan walin pilithura liyanna", note: "Me note eke thiyenne oba dunna thorathuru witharai. Me diagnosis ekak ho recommendation ekak nemei." },
 };
 
-export default function DoctorVisitChat() {
-  const [language, setLanguage] = useState("si");
+export default function DoctorVisitChat({ language = "en" }) {
   const [active, setActive] = useState(false);
   const [answers, setAnswers] = useState([]);
   const [draft, setDraft] = useState("");
@@ -68,16 +68,8 @@ export default function DoctorVisitChat() {
   return (
     <section className="preparation-panel visit-chat" aria-labelledby="visit-chat-title">
       <h2 id="visit-chat-title">{copy.title}</h2>
-      <p>Answer a few optional questions to organize what you want to tell a healthcare professional. This guided conversation does not try to identify a disease.</p>
-      <div className="visit-chat-controls">
-        <label htmlFor="visit-chat-language">Language</label>
-        <select id="visit-chat-language" value={language} onChange={(event) => { setLanguage(event.target.value); setAnswers([]); setDraft(""); setActive(false); }}>
-          <option value="en">English</option>
-          <option value="si">සිංහල</option>
-          <option value="singlish">Singlish</option>
-        </select>
-      </div>
-      <p className="visit-chat-privacy">Use synthetic/demo information only in this prototype. Your answers stay in this page and are not sent to the AI service or saved.</p>
+      <p>{t("Answer a few optional questions to organize what you want to tell a healthcare professional. This guided conversation does not try to identify a disease.", language)}</p>
+      <p className="visit-chat-privacy">{t("Use synthetic/demo information only in this prototype. Your answers stay in this page and are not sent to the AI service or saved.", language)}</p>
 
       {!active ? (
         <button className="upload-button" type="button" onClick={start}>{copy.start}</button>
@@ -87,7 +79,7 @@ export default function DoctorVisitChat() {
             {answers.map((answer, index) => (
               <div className="visit-chat-turn" key={`turn-${index}`}>
                 <article className="visit-chat-bubble assistant"><strong>Q{index + 1}</strong><p>{questions[index]}</p></article>
-                <article className="visit-chat-bubble user"><strong>You</strong><p>{answer || copy.skip}</p></article>
+                <article className="visit-chat-bubble user"><strong>{t("You", language)}</strong><p>{answer || copy.skip}</p></article>
               </div>
             ))}
             {currentQuestion && <article className="visit-chat-bubble assistant"><strong>Q{answers.length + 1}</strong><p>{currentQuestion}</p></article>}
@@ -108,7 +100,7 @@ export default function DoctorVisitChat() {
               {complete && (
                 <section className="visit-note" aria-labelledby="visit-note-title">
                   <h3 id="visit-note-title">{copy.done}</h3>
-                  {visitNote ? <pre>{visitNote}</pre> : <p>No answers were added. Restart if you want to prepare a note.</p>}
+                  {visitNote ? <pre>{visitNote}</pre> : <p>{t("No answers were added. Restart if you want to prepare a note.", language)}</p>}
                   <p>{copy.note}</p>
                   {visitNote && <button className="secondary-button" type="button" onClick={copyNote}>{copied ? copy.copied : copy.copy}</button>}
                 </section>

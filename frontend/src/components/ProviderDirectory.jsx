@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { translate as t } from "../utils/i18n";
 import "./ProviderDirectory.css";
 
 const districts = [
@@ -13,7 +14,7 @@ const officialDirectories = [
   { title: "Verify a doctor's registration", source: "Sri Lanka Medical Council (SLMC)", href: "https://www.slmc.gov.lk/public/index.php/en/services/public" },
 ];
 
-export default function ProviderDirectory() {
+export default function ProviderDirectory({ language = "en" }) {
   const [district, setDistrict] = useState("");
   const [service, setService] = useState("government");
   const [specialty, setSpecialty] = useState("");
@@ -48,20 +49,20 @@ export default function ProviderDirectory() {
 
   return (
     <section className="preparation-panel" aria-labelledby="directory-title">
-      <h2 id="directory-title">Find health services by district</h2>
+      <h2 id="directory-title">{t("Find health services by district", language)}</h2>
       <p>Choose the district and type of service yourself. This directory does not use the report to diagnose a condition or select a doctor for you.</p>
 
       <div className="directory-filter">
-        <label htmlFor="health-district">District</label>
+        <label htmlFor="health-district">{t("District", language)}</label>
         <select id="health-district" value={district} onChange={(event) => setDistrict(event.target.value)}>
-          <option value="">Choose a district</option>
+          <option value="">{t("Choose a district", language)}</option>
           {districts.map((item) => <option value={item} key={item}>{item}</option>)}
         </select>
 
-        <label htmlFor="health-service">Service type</label>
+        <label htmlFor="health-service">{t("Service type", language)}</label>
         <select id="health-service" value={service} onChange={(event) => setService(event.target.value)}>
-          <option value="government">Government hospitals</option>
-          <option value="private">Private hospitals</option>
+          <option value="government">{t("Government hospitals", language)}</option>
+          <option value="private">{t("Private hospitals", language)}</option>
           <option value="doctor">Doctors (you choose specialty)</option>
         </select>
 
@@ -77,8 +78,8 @@ export default function ProviderDirectory() {
         <div className="directory-search-result">
           <p>Search for <strong>{searchText}</strong></p>
           <div className="directory-search-actions">
-            <button className="upload-button directory-search-link" type="button" onClick={searchPlaces} disabled={loading}>{loading ? "Searching…" : "Find places"}</button>
-            <a className="directory-map-link" href={mapSearch} target="_blank" rel="noreferrer">Open Google Maps</a>
+            <button className="upload-button directory-search-link" type="button" onClick={searchPlaces} disabled={loading}>{loading ? t("Searching…", language) : t("Find places", language)}</button>
+            <a className="directory-map-link" href={mapSearch} target="_blank" rel="noreferrer">{t("Open Google Maps", language)}</a>
           </div>
         </div>
       ) : <p className="preparation-status" role="status">Choose a district to build a search.</p>}
@@ -100,7 +101,7 @@ export default function ProviderDirectory() {
       )}
 
       <div className="official-directory-links">
-        <h3>Official sources</h3>
+        <h3>{t("Official sources", language)}</h3>
         <ul>
           {officialDirectories.map((directory) => (
             <li key={directory.title}>
