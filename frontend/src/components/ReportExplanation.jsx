@@ -1,4 +1,5 @@
 import ExplanationSection from "./ExplanationSection";
+import MedicalQuestionAssistant from "./MedicalQuestionAssistant";
 import { appointmentQuestions, exampleTerms, reportParts, sampleReport } from "../data/sampleExplanation";
 import "./ReportExplanation.css";
 
@@ -48,6 +49,8 @@ export default function ReportExplanation({ onBack, onPrepare }) {
             ))}
           </dl>
         </ExplanationSection>
+
+        <MedicalQuestionAssistant />
 
         <ExplanationSection id="appointment-questions" number="03" title="Questions for a healthcare professional">
           <p className="section-introduction">Use these general conversation starters to ask for clearer explanations.</p>

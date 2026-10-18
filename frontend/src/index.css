@@ -1,11 +1,11 @@
-﻿/* Shared colors keep the homepage consistent without a UI library. */
+/* Shared colors keep the homepage consistent without a UI library. */
 :root {
   --ink: #203a35;
   --muted: #5d706a;
   --teal: #216e5e;
   color: var(--ink);
   background: #ffffff;
-  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  font-family: "Nirmala UI", "Iskoola Pota", "Segoe UI", Arial, Helvetica, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

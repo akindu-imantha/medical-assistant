@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import ProviderDirectory from "./ProviderDirectory";
+import DoctorVisitChat from "./DoctorVisitChat";
 import { getQuestionError, MAX_QUESTION_LENGTH } from "../utils/appointmentPreparation";
 import "./AppointmentPreparation.css";
 
@@ -38,7 +39,7 @@ export default function AppointmentPreparation({ questions, dispatchQuestions, o
       <header className="explanation-header">
         <span className="demo-badge">Demo / Sample Data</span>
         <h1 id="preparation-title">Appointment Preparation</h1>
-        <p>Organize general questions for a conversation and explore a fictional directory.</p>
+        <p>Organize what you want to tell a healthcare professional and search health services by district.</p>
         <div className="sample-context">
           <strong>A practice space, not a booking service.</strong>
           <p>Use demonstration questions only; do not enter personal medical information. Nothing here reads your selected report, matches you with a provider, or sends your questions anywhere.</p>
@@ -88,8 +89,9 @@ export default function AppointmentPreparation({ questions, dispatchQuestions, o
         <p className="preparation-memory-note">Your checklist stays in React memory while you move between Reports, the sample explanation, and this page. Home or a refresh clears it. Unsubmitted text is cleared when you leave this page.</p>
       </section>
 
+      <DoctorVisitChat />
       <ProviderDirectory />
-      <p className="preparation-disclaimer">For educational preparation only. This page does not interpret reports or recommend diagnoses, treatments, specialties, or providers. It is not a substitute for professional medical advice.</p>
+      <p className="preparation-disclaimer">This page helps prepare a conversation and find official directories. It does not diagnose, recommend treatment, choose a specialty, or refer you to a provider.</p>
     </section>
   );
 }

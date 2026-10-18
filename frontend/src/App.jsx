@@ -16,7 +16,7 @@ function Icon({ name }) {
 }
 
 const steps = [
-  { icon: "upload", title: "Upload Your Report", description: "Choose a demonstration report to try the interface. Processing is coming soon." },
+  { icon: "upload", title: "Upload Your Report", description: "Choose a synthetic report and get a plain-language, non-diagnostic explanation." },
   { icon: "report", title: "Understand the Information", description: "Explore medical terms and report information in clear, everyday language." },
   { icon: "conversation", title: "Prepare for Your Appointment", description: "Feel more prepared to ask questions and discuss your report with your healthcare professional." },
 ];
@@ -101,7 +101,7 @@ function App() {
               <button className="upload-button" type="button" onClick={() => navigate("upload")} aria-describedby="upload-note"><Icon name="upload" />Upload Report</button>
               <a className="how-link" href="#how-it-works">See how it works <Icon name="arrow" /></a>
             </div>
-            <p className="availability-note" id="upload-note">Try file selection with a demonstration report. Processing is coming soon.</p>
+            <p className="availability-note" id="upload-note">Analyze a synthetic demonstration report and get a plain-language explanation.</p>
           </div>
           <div className="hero-visual" aria-hidden="true">
             <div className="visual-orbit orbit-one"></div>
