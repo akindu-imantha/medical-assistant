@@ -1,0 +1,19 @@
+.visit-chat { display: grid; gap: 14px; }
+.visit-chat > h2, .visit-chat > p { margin: 0; }
+.visit-chat-controls { display: flex; align-items: center; gap: 12px; }
+.visit-chat-controls select { min-width: 150px; padding: 9px 12px; border: 1px solid #cbd8d1; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; }
+.visit-chat-privacy { padding: 12px 14px; border-radius: 10px; background: #f2f7f4; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.visit-chat-messages { display: grid; gap: 12px; max-height: 460px; overflow-y: auto; padding: 16px; border: 1px solid #e3ebe6; border-radius: 14px; background: #fbfdfc; }
+.visit-chat-turn { display: grid; gap: 10px; }
+.visit-chat-bubble { width: fit-content; max-width: min(90%, 680px); padding: 12px 15px; border-radius: 12px; }
+.visit-chat-bubble p { margin: 5px 0 0; line-height: 1.65; white-space: pre-wrap; }
+.visit-chat-bubble strong { font-size: 12px; }
+.visit-chat-bubble.assistant { border: 1px solid #d8e7df; background: #eff8f3; }
+.visit-chat-bubble.user { justify-self: end; background: #e8eefb; }
+.visit-chat-form { display: grid; gap: 10px; }
+.visit-chat-form textarea { width: 100%; padding: 12px; border: 1px solid #cbd8d1; border-radius: 9px; resize: vertical; font: inherit; }
+.visit-chat-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.visit-note { padding: 18px; border: 1px solid #d7e9e0; border-radius: 12px; background: #f7fbf9; }
+.visit-note h3 { margin: 0 0 12px; }
+.visit-note pre { overflow-wrap: anywhere; white-space: pre-wrap; font: inherit; line-height: 1.7; }
+.visit-note p { color: var(--muted); font-size: 13px; line-height: 1.6; }
