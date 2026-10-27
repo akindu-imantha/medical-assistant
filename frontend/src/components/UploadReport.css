@@ -245,6 +245,19 @@
 .report-analysis-section { padding: 16px 18px; border: 1px solid #dce8e2; border-radius: 12px; background: #fbfdfc; }
 .report-analysis-section h3 { margin: 0 0 8px; color: var(--teal); font-size: 1rem; }
 .report-analysis-section p { margin: 0; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+.provider-search-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+.provider-search-box-primary { border-color: #9bc9b4; background: #f5fbf7; }
+.provider-search-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.provider-hospital-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.provider-hospital-actions strong { min-width: 100%; }
+.provider-results-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid #dce8e2; }
+.provider-results-list { display: grid; gap: 10px; margin: 12px 0; padding-left: 24px; }
+.provider-results-list li { padding: 10px 12px; border: 1px solid #e1ebe6; border-radius: 9px; background: #fff; }
+.provider-results-list li p { margin: 3px 0 6px; font-size: .94rem; }
+.provider-results-list li a, .provider-verification-links a { color: var(--teal); font-weight: 650; }
+.provider-rating { display: inline-block; margin-left: 10px; color: #795b00; font-size: .9rem; white-space: nowrap; }
+.provider-verification-links { margin-top: 12px !important; font-size: .9rem; }
+@media (max-width: 760px) { .provider-search-grid { grid-template-columns: 1fr; } }
 .report-evidence { margin-top: 16px; padding-top: 14px; border-top: 1px solid #dce8e2; }
 .report-evidence h4 { margin: 0 0 10px; font-size: 0.94rem; }
 .report-evidence blockquote { margin: 8px 0; padding: 10px 12px; border-left: 3px solid var(--teal); background: #f1f8f5; }
@@ -255,3 +268,72 @@
 .follow-up-question { display: grid; gap: 8px; margin: 14px 0; font-weight: 600; line-height: 1.6; }
 .follow-up-question textarea { display: block; width: 100%; min-height: 84px; padding: 12px; border: 1px solid #cbd8d1; border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-weight: 400; resize: vertical; }
 .report-analysis-section ul { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 22px; line-height: 1.7; }
+
+.analysis-progress {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid #dce8e2;
+  border-radius: 12px;
+  background: #f7fbf9;
+}
+.analysis-progress-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.analysis-progress-heading span { color: var(--muted); text-align: right; }
+.analysis-progress-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2ebe6;
+}
+.analysis-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #14836c, #65c5a2);
+  transition: width 180ms ease;
+}
+.analysis-progress--preparing .analysis-progress-fill,
+.analysis-progress--analyzing .analysis-progress-fill {
+  width: 38%;
+  animation: analysis-progress-sweep 1.35s ease-in-out infinite alternate;
+}
+.analysis-progress-steps {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+.analysis-progress-steps li { display: flex; align-items: center; gap: 6px; }
+.analysis-progress-steps li::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #cbd8d1;
+  content: "";
+}
+.analysis-progress-steps li.is-active { color: var(--teal); font-weight: 700; }
+.analysis-progress-steps li.is-active::before { background: #14836c; box-shadow: 0 0 0 3px #d9f1e8; }
+.analysis-progress-steps li.is-complete::before { background: #65c5a2; }
+@keyframes analysis-progress-sweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(165%); }
+}
+@media (max-width: 600px) {
+  .analysis-progress-heading { flex-direction: column; gap: 3px; }
+  .analysis-progress-heading span { text-align: left; }
+  .analysis-progress-steps { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .analysis-progress--preparing .analysis-progress-fill,
+  .analysis-progress--analyzing .analysis-progress-fill { animation: none; width: 55%; }
+  .analysis-progress-fill { transition: none; }
+}

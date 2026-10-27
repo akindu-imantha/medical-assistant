@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+﻿import { useReducer, useState } from "react";
 import UploadReport from "./UploadReport";
 import ReportExplanation from "./ReportExplanation";
 import AppointmentPreparation from "./AppointmentPreparation";
@@ -33,6 +33,7 @@ export default function ReportsView({ view, onNavigate, language }) {
 
   return (
     <UploadReport
+      key={language}
       language={language}
       selectedFile={selectedFile}
       onFileChange={setSelectedFile}

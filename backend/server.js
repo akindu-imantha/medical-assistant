@@ -1,4 +1,4 @@
-
+﻿
 require("dotenv").config();
 
 const express = require("express");
@@ -11,14 +11,20 @@ const GROQ_API_URL = "https://api.groq.com/openai/v1";
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const GROQ_MODEL = process.env.GROQ_MODEL || "qwen/qwen3.8-27b";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta";
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const geminiKeyValues = Object.entries(process.env)
+  .filter(([name]) => name === "GEMINI_API_KEY" || name === "GEMINI_API_KEYS" || /^GEMINI_API_KEY_\d+$/.test(name))
+  .flatMap(([, value]) => (value || "").split(","))
+  .map((key) => key.trim().replace(/^(["'])(.*)\1$/, "$2"))
+  .filter(Boolean);
+const GEMINI_API_KEYS = [...new Set(geminiKeyValues)];
+let activeGeminiKeyIndex = 0;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY;
 const AI_PROVIDER_SETTING = process.env.AI_PROVIDER || "auto";
 
 function getActiveProvider() {
   if (AI_PROVIDER_SETTING === "gemini" || AI_PROVIDER_SETTING === "groq") return AI_PROVIDER_SETTING;
-  return GEMINI_API_KEY ? "gemini" : "groq";
+  return GEMINI_API_KEYS.length ? "gemini" : "groq";
 }
 
 function getProviderModel(provider = getActiveProvider()) {
@@ -26,18 +32,18 @@ function getProviderModel(provider = getActiveProvider()) {
 }
 
 function isProviderConfigured(provider = getActiveProvider()) {
-  return provider === "gemini" ? Boolean(GEMINI_API_KEY) : Boolean(GROQ_API_KEY);
+  return provider === "gemini" ? GEMINI_API_KEYS.length > 0 : Boolean(GROQ_API_KEY);
 }
 
 const languageInstructions = {
   auto: "First detect whether the user is writing Sinhala script, English, or Singlish (Sinhala written with Latin letters). Reply in that same language and script. For mixed messages, use the dominant style. Never answer in English just because the topic is medical.",
-  si: "Reply entirely in natural, clear Sri Lankan Sinhala written in Sinhala script. Do not transliterate Sinhala into Latin letters. Keep only standard medical terms or abbreviations in English, and immediately explain each in simple Sinhala. Use short sentences, familiar everyday Sinhala, and a respectful tone. Do not use awkward machine-translated wording. Keep headings and examples in Sinhala too.",
+  si: "Write only natural Sri Lankan Sinhala in Sinhala script. Use short, familiar spoken words and correct Sinhala spelling. Avoid formal, literary, or word-for-word translated phrases. Keep test names, units, and common abbreviations in English when clearer, then explain each in simple Sinhala. Use Sinhala headings too. Prefer these phrases: high = 'ඉහළයි'; low = 'පහළයි'; normal range = 'සාමාන්‍ය සීමාව'; does not confirm = 'තහවුරු වෙන්නේ නැහැ'; possible cause = 'විය හැකි හේතුව'. Preserve every report value and unit exactly.",
   en: "Reply in clear, everyday English.",
   singlish: "Reply in natural Sri Lankan Singlish: Sinhala written using Latin letters. Do not switch to formal English. Keep standard medical terms in English and explain them simply in Singlish.",
 };
 
 const assistantInstructions = `You are an educational health-information assistant. Explain general medical words and help users understand possible explanations for report findings, but do not claim to diagnose, determine a person's health status, prescribe treatment or medicine, or replace a clinician. Clearly state uncertainty and that report values alone may not establish a condition. Encourage appropriate review by a qualified clinician. Do not ask for names, IDs, contact details, or other identifiers. Keep concise and state when unsure.`;
-const reportAnalysisInstructions = `You are a clinical decision-support prototype that explains a synthetic/demo report and suggests up to three possible causes for clinician review. Do not present a diagnosis as established, give treatment/medicine instructions, or claim certainty. Use only clearly visible/extracted report findings; distinguish reported findings from interpretation. A low/high flag alone is not enough to determine a disease: mention possible causes only when medically plausible from the actual test/value/context and clearly label them unconfirmed; if evidence is insufficient, say so and create 2-5 focused follow-up questions about relevant symptoms, duration, age band, history, or context. Never ask identifying information. For each possible cause provide a short name, reason tied to evidence, and uncertainty label; no percentages. Use only specialties plausibly relevant to possible causes. Explain test names, abbreviations, units and reference labels simply. Keep every text item short: one simple sentence, preferably under 15 words. Put each idea in a separate array item so the interface can show bullets; do not write paragraphs or combine unrelated ideas. Use familiar everyday Sri Lankan Sinhala, avoid formal/technical wording, and explain necessary medical terms in simple Sinhala. In printed_flags reproduce only explicitly printed values and flags and say a flag is not a diagnosis. In source_quotes include at most three short exact excerpts. In unclear identify illegible or missing information. Do not recommend treatments. This is not a clinician.`;
+const reportAnalysisInstructions = `You explain report findings for clinician review; you do not diagnose, claim certainty, or suggest treatment or medicine. Use only findings that can be read in the supplied report. Never infer a disease from one high/low flag alone. Keep printed values, units, and reference ranges exact; if a value or unit is unclear, say so instead of guessing. Possible causes are unconfirmed possibilities only, and should be omitted when evidence is weak. Explain what report evidence supports each possibility and what information is missing. Ask up to three focused questions that could change the interpretation; ask about symptoms, timing, age band, or relevant history, never identity. Update the explanation when answers are provided, clearly saying whether they add or do not add support. Keep each item short and in the selected language. Use everyday Sri Lankan Sinhala when Sinhala is selected. Include at most two short exact source excerpts. A clinician must review the report.`;
 
 const reportSectionsSchema = {
   type: "json_schema",
@@ -123,7 +129,7 @@ function normalizePoints(value, fallback) {
   const points = Array.isArray(value)
     ? value.filter((point) => typeof point === "string").map((point) => point.trim()).filter(Boolean)
     : typeof value === "string"
-      ? value.split(/\n+|(?<=[.!?])\s+(?=[A-Z\u0D80-\u0DFF])/u).map((point) => point.replace(/^[-•*\s]+/, "").trim()).filter(Boolean)
+      ? value.split(/\n+|(?<=[.!?])\s+(?=[A-Z\u0D80-\u0DFF])/u).map((point) => point.replace(/^[-\u2022*\s]+/u, "").trim()).filter(Boolean)
       : [];
   return points.length ? points.slice(0, 8) : [fallback];
 }
@@ -138,11 +144,11 @@ function emptySectionPoint(key, language) {
       questions_for_doctor: "No specific questions were generated. Ask your clinician about any part you do not understand.",
     },
     si: {
-      summary: "වාර්තාවේ සාරාංශයක් පැහැදිලිව ලබාගන්න බැරි වුණා. මුල් වාර්තාව බලන්න.",
-      terms: "පැහැදිලිව කියවිය හැකි කොටසින් අමතර පරීක්ෂණ වචන හඳුනාගන්න බැරි වුණා.",
-      printed_flags: "කියවිය හැකි කොටසින් සලකුණු කළ අගයන් තහවුරු කරන්න බැරි වුණා. මුල් වාර්තාව බලන්න.",
-      unclear: "පැහැදිලි නොවන අමතර කොටසක් හඳුනාගත්තේ නැහැ.",
-      questions_for_doctor: "විශේෂ ප්‍රශ්නයක් සකස් වුණේ නැහැ. නොතේරෙන කොටස් වෛද්‍යවරයාගෙන් අහන්න.",
+      summary: "වාර්තාවේ සාරාංශයක් පැහැදිලිව ලබාගත නොහැකි වුණා. මුල් වාර්තාව බලන්න.",
+      terms: "කියවිය හැකි කොටසෙන් අමතර පරීක්ෂණ වචන හඳුනාගත නොහැකි වුණා.",
+      printed_flags: "කියවිය හැකි කොටසෙන් සලකුණු කළ අගයන් තහවුරු කළ නොහැකි වුණා. මුල් වාර්තාව බලන්න.",
+      unclear: "පැහැදිලි නොවන අමතර තොරතුරක් හඳුනාගත්තේ නැහැ.",
+      questions_for_doctor: "විශේෂ ප්‍රශ්නයක් සකස් වුණේ නැහැ. නොතේරෙන දෙයක් වෛද්‍යවරයාගෙන් අහන්න.",
     },
     singlish: {
       summary: "Report eke saranshayak pahadiliwa ganna bari una. Original report eka balanna.",
@@ -165,28 +171,165 @@ function getGeminiImageParts(images) {
   return images.map((image) => { const match = image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/); return { inlineData: { mimeType: match[1], data: match[2] } }; });
 }
 
-async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, tools = [] }) {
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function fetchAI(url, options) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await globalThis.fetch(url, options);
+      if (![502, 503, 504].includes(response.status) || attempt === 1) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      if (attempt === 1 || error.name === "TimeoutError" || error.name === "AbortError" || !(error instanceof TypeError)) throw error;
+    }
+    await wait(300);
+  }
+  throw new Error("AI request failed after retry.");
+}
+
+async function fetchGemini(url, options) {
+  if (!GEMINI_API_KEYS.length) throw new Error("AI_NOT_CONFIGURED:gemini");
+  let lastResponse;
+  const keyAttempts = [];
+  const retryableStatuses = [401, 403, 429, 500, 502, 503, 504];
+  const temporaryStatuses = [500, 502, 503, 504];
+
+  // Try each configured key once, then briefly recheck the pool for transient provider errors.
+  for (let round = 0; round < 2; round += 1) {
+    const startingKeyIndex = activeGeminiKeyIndex;
+    for (let offset = 0; offset < GEMINI_API_KEYS.length; offset += 1) {
+      const keyIndex = (startingKeyIndex + offset) % GEMINI_API_KEYS.length;
+      const response = await globalThis.fetch(url, {
+        ...options,
+        headers: { ...options.headers, "x-goog-api-key": GEMINI_API_KEYS[keyIndex] },
+      });
+      lastResponse = response;
+      keyAttempts.push({ slot: keyIndex + 1, status: response.status });
+      if (response.ok) {
+        activeGeminiKeyIndex = keyIndex;
+        if (keyAttempts.length > 1) console.warn("Gemini switched API key after a failed request", { attempts: keyAttempts });
+        return response;
+      }
+      if (!retryableStatuses.includes(response.status)) return response;
+      if (offset < GEMINI_API_KEYS.length - 1 || round === 0) await response.body?.cancel();
+      if (offset < GEMINI_API_KEYS.length - 1 && [429, ...temporaryStatuses].includes(response.status)) await wait(200);
+    }
+
+    if (!temporaryStatuses.includes(lastResponse.status) || round === 1) {
+      if (keyAttempts.length > 1) console.warn("Gemini API key failover exhausted", { attempts: keyAttempts });
+      return lastResponse;
+    }
+    activeGeminiKeyIndex = (startingKeyIndex + 1) % GEMINI_API_KEYS.length;
+    await wait(750);
+  }
+  return lastResponse;
+}
+
+async function fetchGeminiWithNetworkRetry(url, options, timeoutMs = 60000) {
+  const { signal, ...requestOptions } = options;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await fetchGemini(url, { ...requestOptions, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (error) {
+      const transientNetworkError = error instanceof TypeError || error?.name === "TimeoutError" || error?.name === "AbortError";
+      if (!transientNetworkError || attempt === 1) throw error;
+      await wait(800);
+    }
+  }
+  throw new Error("Gemini request failed after network retry.");
+}
+
+function aiErrorMessage(error, action) {
+  if (error?.status === 429) {
+    const providerMessage = String(error.message || "").toLowerCase();
+    if (providerMessage.includes("quota") || providerMessage.includes("billing details")) return "The AI provider project quota is exhausted. Check the provider usage and billing, then wait for the quota reset or request more quota.";
+    return "The AI request rate limit was reached. Wait briefly before trying again.";
+  }
+  if (error?.status === 401 || error?.status === 403) {
+    return error?.provider === "groq"
+      ? "Groq rejected its API key or denied access. Check GROQ_API_KEY and the model access in backend/.env."
+      : "Gemini rejected this key or denied Generate Content access. Check that the key is active and allowed to use the Gemini API in Google AI Studio, then update backend/.env and restart the backend.";
+  }
+  if (error?.status === 404) return "The configured AI model is unavailable. Check the model name in backend/.env.";
+  if (error?.status === 413) return "This report is too large to send. Choose a smaller file or fewer scanned pages.";
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "The AI service took too long to respond. Please try again.";
+  if (error instanceof TypeError) return "The backend could not connect to the AI provider. Check internet, DNS, firewall, and provider availability.";
+  if (String(error?.message || "").startsWith("AI_NOT_CONFIGURED:")) return "Cloud AI is not configured. Add the selected provider API key to backend/.env and restart the backend.";
+  if (error?.status >= 500) return "The AI provider is temporarily unavailable. Please try again shortly.";
+  return "Could not complete " + action + ". Check the backend terminal for the provider error.";
+}
+
+function logAIRequestError(action, error) {
+  const safeMessage = String(error?.message || "Unknown error")
+    .replaceAll(GROQ_API_KEY || "\u0000", "[redacted]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/[\r\n\t]+/g, " ")
+    .slice(0, 240);
+  const redactedMessage = GEMINI_API_KEYS.reduce((message, key) => message.replaceAll(key, "[redacted]"), safeMessage);
+  console.error("AI request failed", { action, provider: error?.provider || getActiveProvider(), status: error?.status || null, providerStatus: error?.providerStatus || null, providerReason: error?.providerReason || null, code: error?.code || null, name: error?.name || "Error", message: redactedMessage });
+}
+
+function shouldUseGroqFallback(error) {
+  return error instanceof TypeError
+    || error?.name === "TimeoutError"
+    || error?.name === "AbortError"
+    || [401, 403, 404, 408, 429, 500, 502, 503, 504].includes(error?.status);
+}
+
+async function runGroqAI({ system, user, images, schema, maxTokens, temperature }) {
+  const content = [{ type: "text", text: user }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))];
+  try {
+    const response = await fetchAI(`${GROQ_API_URL}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_API_KEY}` }, body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: images.length ? content : user }], ...(schema ? { response_format: schema } : {}), temperature, max_completion_tokens: maxTokens }), signal: AbortSignal.timeout(60000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) { const error = new Error(data.error?.message || "Groq request failed"); error.status = response.status; error.code = data.error?.code; throw error; }
+    return { text: data.choices?.[0]?.message?.content?.trim() || "", model: GROQ_MODEL, provider: "groq" };
+  } catch (error) {
+    error.provider = "groq";
+    throw error;
+  }
+}
+
+async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, tools = [], allowGroqFallback = false }) {
   const provider = getActiveProvider();
   if (!isProviderConfigured(provider)) throw new Error(`AI_NOT_CONFIGURED:${provider}`);
   if (provider === "gemini") {
-    const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }, ...getGeminiImageParts(images)] }], generationConfig: { temperature, maxOutputTokens: maxTokens, ...(schema ? { responseMimeType: "application/json", responseSchema: toGeminiSchema(schema.json_schema.schema) } : {}) }, ...(tools.length ? { tools } : {}) };
-    const response = await fetch(`${GEMINI_API_URL}/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) { const message = String(data.error?.message || "Gemini request failed").replaceAll(GEMINI_API_KEY, "[redacted]").replace(/[\r\n\t]+/g, " ").slice(0, 250); const error = new Error(message); error.status = response.status; throw error; }
-    return { text: (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim(), model: GEMINI_MODEL, provider, grounding: data.candidates?.[0]?.groundingMetadata };
+    try {
+      const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }, ...getGeminiImageParts(images)] }], generationConfig: { temperature, maxOutputTokens: maxTokens, ...(schema ? { responseMimeType: "application/json", responseSchema: toGeminiSchema(schema.json_schema.schema) } : {}) }, ...(tools.length ? { tools } : {}) };
+      const response = await fetchGeminiWithNetworkRetry(`${GEMINI_API_URL}/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const responseBody = await response.text().catch(() => "");
+      let data = {};
+      try { data = responseBody ? JSON.parse(responseBody) : {}; } catch { data = {}; }
+      if (!response.ok) {
+        const providerError = data.error || {};
+        const details = Array.isArray(providerError.details) ? providerError.details : [];
+        const providerReason = details.find((detail) => detail?.reason)?.reason || null;
+        const message = GEMINI_API_KEYS.reduce((safe, key) => safe.replaceAll(key, "[redacted]"), String(providerError.message || data.message || (responseBody ? responseBody.slice(0, 250) : `Gemini returned HTTP ${response.status}`))).replace(/[\r\n\t]+/g, " ").slice(0, 250);
+        const error = new Error(message);
+        error.status = response.status;
+        error.providerStatus = providerError.status || null;
+        error.providerReason = providerReason;
+        throw error;
+      }
+      return { text: (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim(), model: GEMINI_MODEL, provider: "gemini", grounding: data.candidates?.[0]?.groundingMetadata };
+    } catch (error) {
+      error.provider ||= "gemini";
+      if (AI_PROVIDER_SETTING === "auto" && allowGroqFallback && GROQ_API_KEY && tools.length === 0 && shouldUseGroqFallback(error)) {
+        console.warn("Gemini unavailable; trying the configured Groq fallback", { status: error.status || null, name: error.name || "Error", model: GROQ_MODEL });
+        return runGroqAI({ system, user, images, schema, maxTokens, temperature });
+      }
+      throw error;
+    }
   }
-  const content = [{ type: "text", text: user }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))];
-  const response = await fetch(`${GROQ_API_URL}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_API_KEY}` }, body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: images.length ? content : user }], ...(schema ? { response_format: schema } : {}), temperature, max_completion_tokens: maxTokens }), signal: AbortSignal.timeout(60000) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) { const error = new Error(data.error?.message || "Groq request failed"); error.status = response.status; error.code = data.error?.code; throw error; }
-  return { text: data.choices?.[0]?.message?.content?.trim() || "", model: GROQ_MODEL, provider };
+  return runGroqAI({ system, user, images, schema, maxTokens, temperature });
 }
 
 app.use(cors({
   origin: process.env.FRONTEND_URL
 }));
 
-app.use(express.json({ limit: "8mb" }));
+app.use(express.json({ limit: "9mb" }));
 
 app.get("/", (req, res) => {
   res.send("AI Medical Report Assistant API");
@@ -200,55 +343,50 @@ app.get("/api/health", (req, res) => {
 });
 
 app.get("/api/ai/status", async (req, res) => {
-  const provider = getActiveProvider();
+  const primaryProvider = getActiveProvider();
+  const providersToCheck = [primaryProvider];
+
+  for (const provider of providersToCheck) {
+    const model = getProviderModel(provider);
+    if (!isProviderConfigured(provider)) continue;
+
+    try {
+      const url = provider === "gemini" ? `${GEMINI_API_URL}/models/${encodeURIComponent(model)}` : `${GROQ_API_URL}/models`;
+      const headers = provider === "gemini" ? {} : { Authorization: `Bearer ${GROQ_API_KEY}` };
+      const response = provider === "gemini"
+        ? await fetchGemini(url, { headers, signal: AbortSignal.timeout(8000) })
+        : await fetchAI(url, { headers, signal: AbortSignal.timeout(8000) });
+      const data = await response.json().catch(() => ({}));
+      const modelAvailable = response.ok && (
+        provider === "gemini"
+          ? Array.isArray(data.supportedGenerationMethods) && data.supportedGenerationMethods.includes("generateContent")
+          : (data.data || []).some((item) => item.id === model)
+      );
+      if (modelAvailable) {
+        return res.json({
+          available: true,
+          provider,
+          model,
+          message: `The ${provider} assistant is ready.`,
+        });
+      }
+    } catch {
+      // Check the next configured provider in auto mode.
+    }
+  }
+
+  const provider = primaryProvider;
   const model = getProviderModel(provider);
-  if (!isProviderConfigured(provider)) return res.json({ available: false, provider, model, message: `Cloud AI is not configured. Add a ${provider === "gemini" ? "Gemini" : "Groq"} API key to backend/.env and restart the backend.` });
-  try {
-    const url = provider === "gemini" ? `${GEMINI_API_URL}/models/${encodeURIComponent(model)}` : `${GROQ_API_URL}/models`;
-    const headers = provider === "gemini" ? { "x-goog-api-key": GEMINI_API_KEY } : { Authorization: `Bearer ${GROQ_API_KEY}` };
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
-    const data = await response.json().catch(() => ({}));
-    const modelAvailable = response.ok && (provider === "gemini" || (data.data || []).some((item) => item.id === model));
-    return res.json({ available: modelAvailable, provider, model, message: modelAvailable ? `The ${provider} assistant is ready.` : `The configured ${provider} model is not available. Check the API key and model name.` });
-  } catch { return res.json({ available: false, provider, model, message: `Could not connect to ${provider}. Check the API key and backend internet connection.` }); }
-  /*
-  if (!GROQ_API_KEY) {
-    return res.json({
-      available: false,
-      model: GROQ_MODEL,
-      message: "Cloud AI is not configured yet. Add a Groq API key to the backend environment and restart the backend.",
-    });
-  }
-
-  try {
-    const response = await fetch(`${GROQ_API_URL}/models`, {
-      headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
-      signal: AbortSignal.timeout(3000),
-    });
-
-    if (!response.ok) throw new Error("Groq is unavailable");
-
-    const data = await response.json();
-    const models = Array.isArray(data.data) ? data.data : [];
-    const modelAvailable = models.some((item) => item.id === GROQ_MODEL);
-
-    res.json({
-      available: modelAvailable,
-      model: GROQ_MODEL,
-      message: modelAvailable
-        ? "The cloud AI assistant is ready."
-        : `The configured model ${GROQ_MODEL} is not available for this API key.`,
-    });
-  } catch {
-    res.json({
-      available: false,
-      model: GROQ_MODEL,
-      message: "Could not connect to Groq. Check the API key and backend internet connection.",
-    });
-  }
-  */
+  const anyConfigured = providersToCheck.some(isProviderConfigured);
+  return res.json({
+    available: false,
+    provider,
+    model,
+    message: anyConfigured
+      ? `Could not reach an available AI model. Check the ${provider === "gemini" ? "Gemini" : "Groq"} API key, model access, quota, and backend internet connection.`
+      : "Cloud AI is not configured. Add a Gemini or Groq API key to backend/.env and restart the backend.",
+  });
 });
-
 app.post("/api/ai/chat", async (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
   const language = typeof req.body?.language === "string" ? req.body.language : "auto";
@@ -279,9 +417,8 @@ app.post("/api/ai/chat", async (req, res) => {
     }
     return res.json({ answer: result.text, model: result.model, provider: result.provider });
   } catch (error) {
-    return res.status(503).json({
-      message: error.status === 429 ? "The AI service is busy or its usage limit was reached. Please try again later." : "Could not reach the cloud AI service. Check the backend internet connection and provider settings.",
-    });
+    logAIRequestError("chat", error);
+    return res.status(503).json({ message: aiErrorMessage(error, "the assistant reply") });
   }
 });
 
@@ -313,13 +450,13 @@ app.post("/api/ai/analyze-report", async (req, res) => {
   const reportContent = [
     {
       type: "text",
-      text: `Analyze the report into every required JSON field from the system instructions. Write every text value in the selected reply language and script. Return at most three possible causes; return an empty array if none are adequately supported. Return 2-5 focused follow-up questions when context is missing, otherwise an empty array. Do not leave required text fields empty; say if information is unavailable. Do not add extra fields.\n\nReport text (may be empty when pages are attached):\n${reportText || "No selectable text was extracted; read only the attached page images."}`,
+      text: `Analyze the original report into every required JSON field. Write all text in the selected language and script. Return at most two evidence-supported, unconfirmed possible causes; otherwise use an empty array. Ask up to three focused follow-up questions only when the missing context could change interpretation. Never guess unclear values. Keep text brief and do not add fields.\n\nReport text (may be empty when pages are attached):\n${reportText || "No selectable text was extracted; read only the attached page images."}`,
     },
     ...images.map((image) => ({ type: "image_url", image_url: { url: image } })),
   ];
 
   try {
-    const result = await runAI({ system: `${reportAnalysisInstructions} ${languagePrompt(language)} Return only an object matching the required report explanation schema.`, user: reportContent[0].text, images, schema: reportSectionsSchema, temperature: 0.1, maxTokens: 6000 });
+    const result = await runAI({ system: `${reportAnalysisInstructions} ${languagePrompt(language)} Keep the response compact: at most two items in summary, terms, printed_flags, unclear, and questions_for_doctor; at most three follow-up questions and two possible causes. Keep each sentence brief. Return only the required JSON object.`, user: reportContent[0].text, images, schema: reportSectionsSchema, temperature: 0.1, maxTokens: 850, allowGroqFallback: true });
     if (!result.text) return res.status(503).json({ message: "The cloud AI returned an empty explanation. Try again." });
 
     let sections;
@@ -331,31 +468,53 @@ app.post("/api/ai/analyze-report", async (req, res) => {
     const sectionKeys = ["summary", "terms", "printed_flags", "unclear", "questions_for_doctor"];
     for (const key of sectionKeys) sections[key] = normalizePoints(sections[key], emptySectionPoint(key, language));
     sections.source_quotes = Array.isArray(sections.source_quotes)
-      ? verifyReportQuotes(sections.source_quotes.filter((item) => item && typeof item.quote === "string" && Number.isInteger(item.page) && typeof item.context === "string"), reportText)
+      ? verifyReportQuotes(sections.source_quotes.filter((item) => item && typeof item.quote === "string" && Number.isInteger(item.page) && typeof item.context === "string").slice(0, 2), reportText)
       : [];
-    sections.possible_causes = Array.isArray(sections.possible_causes) ? sections.possible_causes.filter((cause) => cause && typeof cause.name === "string" && typeof cause.reason === "string" && typeof cause.uncertainty === "string").slice(0, 3) : [];
-    sections.follow_up_questions = normalizePoints(sections.follow_up_questions, "").filter(Boolean).slice(0, 5);
-    sections.specialty_options = normalizePoints(sections.specialty_options, "").filter(Boolean).slice(0, 5);
+    sections.possible_causes = Array.isArray(sections.possible_causes) ? sections.possible_causes.filter((cause) => cause && typeof cause.name === "string" && typeof cause.reason === "string" && typeof cause.uncertainty === "string").slice(0, 2) : [];
+    sections.follow_up_questions = normalizePoints(sections.follow_up_questions, "").filter(Boolean).slice(0, 3);
+    sections.specialty_options = normalizePoints(sections.specialty_options, "").filter(Boolean).slice(0, 3);
     return res.json({ sections, model: result.model, provider: result.provider });
   } catch (error) {
-    return res.status(503).json({ message: error.status === 429 ? "The AI service is busy or its usage limit was reached. Please try again later." : "Could not reach the cloud AI service. Check the backend internet connection, model and API key." });
+    logAIRequestError("report analysis", error);
+    return res.status(503).json({ message: aiErrorMessage(error, "the report analysis") });
   }
 });
 
 app.post("/api/ai/report-follow-up", async (req, res) => {
   const answers = req.body?.answers;
   const sections = req.body?.sections;
+  const evidence = req.body?.reportEvidence;
+  const reportText = typeof evidence?.reportText === "string" ? evidence.reportText.trim() : "";
+  const images = Array.isArray(evidence?.images) ? evidence.images : [];
   const language = typeof req.body?.language === "string" ? req.body.language : "auto";
   if (!Array.isArray(answers) || answers.length > 5 || answers.some((answer) => typeof answer !== "string" || answer.length > 500) || !sections || typeof sections !== "object") return res.status(400).json({ message: "Provide the report analysis and up to five short answers." });
+  if ((!reportText && images.length === 0) || reportText.length > 16000 || images.length > 3 || images.some((image) => typeof image !== "string" || !/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 2500000)) return res.status(400).json({ message: "The original report evidence is missing or too large. Analyze the report again." });
   if (!Object.hasOwn(languageInstructions, language)) return res.status(400).json({ message: "Choose a supported reply language." });
-  const schema = { type: "json_schema", json_schema: { name: "report_follow_up", strict: true, schema: { type: "object", properties: { possible_causes: reportSectionsSchema.json_schema.schema.properties.possible_causes, follow_up_questions: reportSectionsSchema.json_schema.schema.properties.follow_up_questions, specialty_options: reportSectionsSchema.json_schema.schema.properties.specialty_options, summary: { type: "array", items: { type: "string" } } }, required: ["possible_causes", "follow_up_questions", "specialty_options", "summary"], additionalProperties: false } } };
+  const schema = { type: "json_schema", json_schema: { name: "report_follow_up", strict: true, schema: { type: "object", properties: { possible_causes: reportSectionsSchema.json_schema.schema.properties.possible_causes, follow_up_questions: reportSectionsSchema.json_schema.schema.properties.follow_up_questions, specialty_options: reportSectionsSchema.json_schema.schema.properties.specialty_options, summary: { type: "array", items: { type: "string" } }, answer_assessment: { type: "array", items: { type: "string" } } }, required: ["possible_causes", "follow_up_questions", "specialty_options", "summary", "answer_assessment"], additionalProperties: false } } };
   try {
-    const result = await runAI({ system: `${reportAnalysisInstructions} Update the possible causes only from the supplied report findings and patient answers. ${languagePrompt(language)}`, user: `Existing report analysis: ${JSON.stringify({ summary: sections.summary, printed_flags: sections.printed_flags, unclear: sections.unclear, possible_causes: sections.possible_causes })}\nPatient answers: ${JSON.stringify(answers)}\nReturn updated summary, possible causes, remaining questions, and specialty options.`, schema, maxTokens: 2500, temperature: 0.1 });
+    const priorQuestions = Array.isArray(sections.follow_up_questions) ? sections.follow_up_questions.slice(0, 5) : [];
+    const answerContext = answers.map((answer, index) => ({ question: priorQuestions[index] || "Question not available", answer: answer.trim() })).filter((item) => item.answer);
+    const reportContext = {
+      summary: Array.isArray(sections.summary) ? sections.summary.slice(0, 5) : [],
+      terms: Array.isArray(sections.terms) ? sections.terms.slice(0, 8) : [],
+      printed_flags: Array.isArray(sections.printed_flags) ? sections.printed_flags.slice(0, 8) : [],
+      unclear: Array.isArray(sections.unclear) ? sections.unclear.slice(0, 5) : [],
+      possible_causes: Array.isArray(sections.possible_causes) ? sections.possible_causes.slice(0, 3) : [],
+    };
+    const result = await runAI({ system: `${reportAnalysisInstructions} Evaluate every supplied answer against the matching question and report. Trust exact report values over the previous AI summary. Answers are context, not proof. Do not merely repeat the old result: say what each answer changes, or clearly say why it does not change the interpretation. Keep only evidence-supported, unconfirmed possibilities; never invent a change. Ask only unanswered useful questions. ${languagePrompt(language)} Keep the JSON short: up to two possibilities, two remaining questions, three specialties, and three answer-assessment items.`, user: `Report:\n${reportText || "Read the attached original page images."}\nPrior findings (context only): ${JSON.stringify(reportContext)}\nQuestion-answer pairs: ${JSON.stringify(answerContext)}\nReturn the updated short summary, answer_assessment, possible causes, remaining questions, and specialties.`, images, schema, maxTokens: 600, temperature: 0.1, allowGroqFallback: true });
     const updated = JSON.parse(result.text);
-    if (!Array.isArray(updated.possible_causes) || !Array.isArray(updated.follow_up_questions) || !Array.isArray(updated.specialty_options) || !Array.isArray(updated.summary)) throw new Error("Incomplete response");
-    return res.json({ sections: { ...updated, possible_causes: updated.possible_causes.slice(0, 3), follow_up_questions: updated.follow_up_questions.slice(0, 5), specialty_options: updated.specialty_options.slice(0, 5) }, model: result.model, provider: result.provider });
+    if (!Array.isArray(updated.possible_causes) || !Array.isArray(updated.follow_up_questions) || !Array.isArray(updated.specialty_options) || !Array.isArray(updated.summary) || !Array.isArray(updated.answer_assessment)) throw new Error("Incomplete response");
+    const answerAssessment = updated.answer_assessment.filter((item) => typeof item === "string" && item.trim()).slice(0, 3);
+    if (!answerAssessment.length && answerContext.length) {
+      answerAssessment.push(language === "en"
+        ? "Your answers were received, but the AI could not explain whether they change the possibilities. Please try again."
+        : language === "singlish"
+          ? "Oyāge answers labuna. Ewa possibilities wenas karanawada kiyala AI-ta pahadili karanna bari una; nawatha try karanna."
+          : "ඔබේ පිළිතුරු ලැබුණා. ඒවා විය හැකි හේතු වෙනස් කරනවාදැයි AI එකට පැහැදිලි කළ නොහැකි වුණා. නැවත උත්සාහ කරන්න.");
+    }
+    return res.json({ sections: { ...updated, possible_causes: updated.possible_causes.slice(0, 2), follow_up_questions: updated.follow_up_questions.slice(0, 3), specialty_options: updated.specialty_options.slice(0, 3), answer_assessment: answerAssessment }, model: result.model, provider: result.provider });
   } catch (error) {
-    console.error("Report follow-up failed", { provider: getActiveProvider(), status: error.status || null, message: String(error.message || "Unknown error").replaceAll(GROQ_API_KEY || "\u0000", "[redacted]").replaceAll(GEMINI_API_KEY || "\u0000", "[redacted]").slice(0, 240) });
+    logAIRequestError("report follow-up", error);
     return res.status(503).json({ message: error.status === 429 ? "The AI service limit was reached. Try again later." : error.status ? `${getActiveProvider()} follow-up request failed (${error.status}). Check the backend terminal for details.` : "The AI returned an incomplete follow-up result. Check the backend terminal for details and try again." });
   }
 });
@@ -364,7 +523,7 @@ app.post("/api/ai/providers", async (req, res) => {
   const { specialty, district } = req.body || {};
   const districts = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
   if (typeof specialty !== "string" || !specialty.trim() || specialty.length > 100 || (district && !districts.includes(district))) return res.status(400).json({ message: "Choose a specialty and valid Sri Lankan district." });
-  if (getActiveProvider() !== "gemini" || !GEMINI_API_KEY) {
+  if (getActiveProvider() !== "gemini" || !GEMINI_API_KEYS.length) {
     const query = `${specialty} doctors hospitals ${district || "Sri Lanka"}`;
     return res.json({ source: "Google Maps search", searchUrl: `https://www.google.com/maps/search/${encodeURIComponent(query)}`, message: "Gemini Maps grounding is not active. Open this current Google Maps search instead." });
   }
@@ -386,7 +545,7 @@ app.post("/api/providers/search", async (req, res) => {
   const serviceLabel = service === "government" ? "government hospital" : service === "private" ? "private hospital" : "doctor";
   const query = [specialty.trim(), serviceLabel, district, "Sri Lanka"].filter(Boolean).join(" ");
   try {
-    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    const response = await globalThis.fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -415,6 +574,20 @@ app.post("/api/providers/search", async (req, res) => {
   }
 });
 
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const tooLarge = error.type === "entity.too.large";
+  const malformed = error.type === "entity.parse.failed";
+  if (tooLarge || malformed) {
+    return res.status(tooLarge ? 413 : 400).json({
+      message: tooLarge
+        ? "The report request is too large. Choose a smaller file or fewer scanned pages."
+        : "The request could not be read. Please retry the action.",
+    });
+  }
+  console.error("Backend request failed", { status: error.status || null, type: error.type || "request_error" });
+  return res.status(500).json({ message: "The backend could not process this request. Please retry." });
+});
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
