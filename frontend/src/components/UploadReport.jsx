@@ -19,14 +19,6 @@ function toPointList(value, fallback) {
   return cleaned.length ? cleaned : [fallback];
 }
 
-function providerTitleRank(name = "") {
-  const value = name.toLocaleLowerCase();
-  if (/\b(prof(?:essor)?\.?)\b/.test(value)) return 0;
-  if (/\b(consultant|specialist)\b/.test(value)) return 1;
-  if (/\b(dr\.?|doctor)\b/.test(value)) return 2;
-  return 3;
-}
-
 function sendReportForAnalysis(payload, onUploadProgress) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -63,6 +55,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
   const [analysisStage, setAnalysisStage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
   const [analysis, setAnalysis] = useState(null);
+  const [isTranslatingAnalysis, setIsTranslatingAnalysis] = useState(false);
   const [reportEvidence, setReportEvidence] = useState(null);
   const [analysisError, setAnalysisError] = useState("");
   const [followUpAnswers, setFollowUpAnswers] = useState([]);
@@ -74,13 +67,28 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
   const browseRef = useRef(null);
   const dragDepth = useRef(0);
 
-  function handleAnalysisLanguageChange(nextLanguage) {
+  async function handleAnalysisLanguageChange(nextLanguage) {
+    const previousLanguage = analysisLanguage;
     setAnalysisLanguage(nextLanguage);
-    if (analysis) {
-      setAnalysis(null);
-      setReportEvidence(null);
-      setFollowUpAnswers([]);
-      setAnalysisError(t("Language changed. Analyze the report again to see the explanation in the selected language.", nextLanguage));
+    setAnalysisError("");
+    if (!analysis || nextLanguage === previousLanguage) return;
+
+    setIsTranslatingAnalysis(true);
+    try {
+      const response = await fetch("/api/ai/translate-report-analysis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sections: analysis, language: nextLanguage }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not translate the current explanation.");
+      if (!data.sections) throw new Error("The translated explanation was incomplete. Please try again.");
+      setAnalysis((current) => current ? { ...current, ...data.sections, model: data.model || current.model, provider: data.provider || current.provider } : current);
+    } catch (translationError) {
+      setAnalysisLanguage(previousLanguage);
+      setAnalysisError(translationError.message || "Could not translate the current explanation. Please try again.");
+    } finally {
+      setIsTranslatingAnalysis(false);
     }
   }
 
@@ -202,16 +210,15 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
       setFollowUpAnswers(Array(data.sections.follow_up_questions?.length || 0).fill(""));
     } catch (err) { setAnalysisError(err.message); } finally { setIsUpdatingAnalysis(false); }
   }
-  async function searchProviders(specialty, service = "doctor") {
+  async function searchProviders(specialty) {
     setProviderError(""); setProviders(null);
     try {
-      const response = await fetch("/api/providers/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service, specialty, district: providerDistrict }) });
+      const response = await fetch("/api/ai/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ specialty, district: providerDistrict }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not find provider listings.");
-      setProviders({ ...data, service });
+      setProviders(data);
     } catch (err) { setProviderError(err.message); }
   }
-  const sortedProviderPlaces = [...(providers?.places || [])].sort((a, b) => providerTitleRank(a.name) - providerTitleRank(b.name) || (b.rating || 0) - (a.rating || 0) || (b.ratingCount || 0) - (a.ratingCount || 0));
   const providerSpecialties = analysis?.specialty_options?.length ? analysis.specialty_options : ["General practitioner"];
   return (
     <section className="upload-view page-width" aria-labelledby="upload-title">
@@ -299,16 +306,17 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
         <div className="processing-notice">
           <div className="analysis-consent">
             <label htmlFor="report-analysis-language">{t("Explanation language", language)}</label>
-            <select id="report-analysis-language" value={analysisLanguage} onChange={(event) => handleAnalysisLanguageChange(event.target.value)} disabled={isAnalyzing}>
+            <select id="report-analysis-language" value={analysisLanguage} onChange={(event) => handleAnalysisLanguageChange(event.target.value)} disabled={isAnalyzing || isTranslatingAnalysis}>
               <option value="si">සිංහල</option>
               <option value="en">English</option>
               <option value="singlish">Singlish</option>
             </select>
+            {isTranslatingAnalysis && <span role="status">{analysisLanguage === "en" ? "Translating the current explanation…" : analysisLanguage === "singlish" ? "Dan thiyana explanation eka translate karanawa…" : "දැනට ඇති පැහැදිලි කිරීම පරිවර්තනය කරමින්…"}</span>}
             <label>
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} disabled={!selectedFile || isAnalyzing} />
               I confirm this is a synthetic/demo report and agree to send its text or page images to Google Gemini. If Gemini is unavailable, GroqCloud may process the same content. Answers I provide will also be sent.
             </label>
-            <p id="processing-note">This app does not store the file or answers. Possible causes are uncertain, are not a diagnosis, and do not recommend treatment. Google Maps searches use Gemini Maps grounding and may be billable.</p>
+              <p id="processing-note">This app does not store the file or answers. Possible causes are uncertain, are not a diagnosis, and do not recommend treatment. Doctor searches use Gemini with current web search and may be billable.</p>
           </div>
           <button className="upload-button" type="button" onClick={analyzeReport} disabled={!selectedFile || !consent || isAnalyzing} aria-describedby="processing-note">
             {isAnalyzing ? "Analyzing…" : "Analyze Report"}
@@ -371,21 +379,12 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
                 <h3>{analysisLanguage === "en" ? "Find doctors" : analysisLanguage === "singlish" ? "Doctors hoyanna" : "වෛද්‍යවරු සොයන්න"}</h3>
                 <p>{analysisLanguage === "en" ? "Search current listings for the specialties related to this report." : analysisLanguage === "singlish" ? "Me report ekata adala specialties walin danata thiyana listings hoyanna." : "වාර්තාවට අදාළ විශේෂඥතාව අනුව වත්මන් ලැයිස්තු සොයන්න."}</p>
                 <label>{analysisLanguage === "en" ? "District" : analysisLanguage === "singlish" ? "District eka" : "දිස්ත්‍රික්කය"} <select value={providerDistrict} onChange={(event) => { setProviderDistrict(event.target.value); setProviders(null); }}>{["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"].map((district) => <option key={district}>{district}</option>)}</select></label>
-                <div className="provider-search-actions">{providerSpecialties.map((specialty) => <button className="secondary-button" type="button" key={specialty} onClick={() => searchProviders(specialty, "doctor")}>{analysisLanguage === "en" ? `Search ${specialty} doctors` : analysisLanguage === "singlish" ? `${specialty} doctors hoyanna` : `${specialty} වෛද්‍යවරු සොයන්න`}</button>)}</div>
+                <div className="provider-search-actions">{providerSpecialties.map((specialty) => <button className="secondary-button" type="button" key={specialty} onClick={() => searchProviders(specialty)}>{analysisLanguage === "en" ? `Ask Gemini to find ${specialty} doctors` : analysisLanguage === "singlish" ? `${specialty} doctors gana Gemini gen ahanna` : `Gemini වෙතින් ${specialty} වෛද්‍යවරු සොයන්න`}</button>)}</div>
                 {providerError && <p role="alert">{providerError}</p>}
-                {providers?.service === "doctor" && <div className="provider-results-box"><p>{analysisLanguage === "en" ? "Current Google Places results. Names mentioning professor, consultant, or doctor titles appear first; this is not a quality ranking or endorsement." : analysisLanguage === "singlish" ? "Google Places eke danata thiyana listings. Professor, consultant, doctor wage titles thiyana nam issellama pennanawa; meka quality ranking ekak hari endorsement ekak hari newei." : "Google Places වෙතින් ලැබුණු වත්මන් සෙවුම් ප්‍රතිඵලයි. Professor, Consultant, Doctor වැනි තනතුරු සඳහන් නම් ඉහළින් පෙන්වයි. මෙය ගුණාත්මක ශ්‍රේණිගත කිරීමක් හෝ නිර්දේශයක් නොවේ."}</p>
-                  {sortedProviderPlaces.length ? <ol className="provider-results-list">{sortedProviderPlaces.map((place) => <li key={place.id || place.mapUrl}><div><strong>{place.name}</strong>{place.rating != null && <span className="provider-rating">★ {place.rating} ({place.ratingCount || 0})</span>}<p>{place.address}</p><a href={place.mapUrl} target="_blank" rel="noreferrer">{analysisLanguage === "en" ? "View source listing" : analysisLanguage === "singlish" ? "Source listing eka balanna" : "මූලාශ්‍ර ලැයිස්තුව බලන්න"}</a></div></li>)}</ol> : <p>{analysisLanguage === "en" ? "No matching doctor listings were found." : analysisLanguage === "singlish" ? "Galapena doctor listings hambune naha." : "ගැළපෙන වෛද්‍ය ලැයිස්තු හමු වුණේ නැහැ."}</p>}
+                {providers && <div className="provider-results-box"><p>{analysisLanguage === "en" ? "Gemini suggestions from current web search results. These are not endorsements; check the linked sources and verify credentials independently." : analysisLanguage === "singlish" ? "Current web search results anuwa Gemini suggestions. Meva endorsements newei; links balala credentials thaniwa verify karanna." : "වත්මන් වෙබ් සෙවුම් ප්‍රතිඵල මත Gemini ලබාදුන් යෝජනායි. මේවා නිර්දේශ නොවේ. සබැඳි මූලාශ්‍ර පරීක්ෂා කර සුදුසුකම් වෙනම තහවුරු කරන්න."}</p>
+                  {providers.summary ? <p className="provider-summary">{providers.summary}</p> : <p>{analysisLanguage === "en" ? "No suggestions were returned." : analysisLanguage === "singlish" ? "Suggestions labune naha." : "යෝජනා ලැබුණේ නැහැ."}</p>}
+                  {providers.sources?.length > 0 && <ul className="provider-results-list">{providers.sources.map((source, index) => <li key={`${source.url}-${index}`}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul>}
                   <p className="provider-verification-links">{analysisLanguage === "en" ? "Verify independently:" : analysisLanguage === "singlish" ? "Thaniwa verify karanna:" : "වෙනම තහවුරු කරන්න:"} <a href="https://www.slmc.gov.lk/en" target="_blank" rel="noreferrer">SLMC</a> · <a href="https://www.health.gov.lk/moh-page/health-institutions/" target="_blank" rel="noreferrer">Ministry of Health</a> · <a href="https://www.phsrc.lk/pages_e.php?id=12" target="_blank" rel="noreferrer">PHSRC</a></p>
-                </div>}
-              </section>
-              <section className="report-analysis-section provider-search-box">
-                <h3>{analysisLanguage === "en" ? "Hospitals and facilities" : analysisLanguage === "singlish" ? "Hospitals saha facilities" : "රෝහල් සහ සෞඛ්‍ය මධ්‍යස්ථාන"}</h3>
-                <p>{analysisLanguage === "en" ? "Search separately for public or private facilities." : analysisLanguage === "singlish" ? "Government hari private facilities wenama hoyanna." : "රජයේ හෝ පෞද්ගලික ආයතන වෙනම සොයන්න."}</p>
-                <div className="provider-search-actions">{providerSpecialties.map((specialty) => <div className="provider-hospital-actions" key={specialty}><strong>{specialty}</strong><button className="secondary-button" type="button" onClick={() => searchProviders(specialty, "government")}>{analysisLanguage === "en" ? "Public" : analysisLanguage === "singlish" ? "Government" : "රජයේ"}</button><button className="secondary-button" type="button" onClick={() => searchProviders(specialty, "private")}>{analysisLanguage === "en" ? "Private" : analysisLanguage === "singlish" ? "Private" : "පෞද්ගලික"}</button></div>)}</div>
-                {providerError && <p role="alert">{providerError}</p>}
-                {providers && providers.service !== "doctor" && <div className="provider-results-box"><p>{analysisLanguage === "en" ? "Current Google Places search results. These listings are not endorsements." : analysisLanguage === "singlish" ? "Google Places eke danata thiyana search results. Meva endorsements newei." : "Google Places වෙතින් ලැබුණු වත්මන් සෙවුම් ප්‍රතිඵලයි. මේවා නිර්දේශ නොවේ."}</p>
-                  {sortedProviderPlaces.length ? <ul className="provider-results-list">{sortedProviderPlaces.map((place) => <li key={place.id || place.mapUrl}><div><strong>{place.name}</strong><p>{place.address}</p><a href={place.mapUrl} target="_blank" rel="noreferrer">{analysisLanguage === "en" ? "Open Google Maps listing" : analysisLanguage === "singlish" ? "Google Maps listing eka balanna" : "Google Maps ලැයිස්තුව බලන්න"}</a></div></li>)}</ul> : <p>{analysisLanguage === "en" ? "No matching facility listings were found." : analysisLanguage === "singlish" ? "Galapena facility listings hambune naha." : "ගැළපෙන ආයතන ලැයිස්තු හමු වුණේ නැහැ."}</p>}
-                  <p className="provider-verification-links">{analysisLanguage === "en" ? "Check official facility lists:" : analysisLanguage === "singlish" ? "Official facility lists balanna:" : "නිල ආයතන ලැයිස්තු බලන්න:"} <a href="https://www.health.gov.lk/moh-page/health-institutions/" target="_blank" rel="noreferrer">Ministry of Health</a> · <a href="https://www.phsrc.lk/pages_e.php?id=12" target="_blank" rel="noreferrer">PHSRC</a></p>
                 </div>}
               </section>
             </div>}

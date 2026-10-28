@@ -19,7 +19,6 @@ const geminiKeyValues = Object.entries(process.env)
 const GEMINI_API_KEYS = [...new Set(geminiKeyValues)];
 let activeGeminiKeyIndex = 0;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY;
 const AI_PROVIDER_SETTING = process.env.AI_PROVIDER || "auto";
 
 function getActiveProvider() {
@@ -291,8 +290,8 @@ async function runGroqAI({ system, user, images, schema, maxTokens, temperature 
   }
 }
 
-async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, tools = [], allowGroqFallback = false }) {
-  const provider = getActiveProvider();
+async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, tools = [], allowGroqFallback = false, providerOverride }) {
+  const provider = providerOverride || getActiveProvider();
   if (!isProviderConfigured(provider)) throw new Error(`AI_NOT_CONFIGURED:${provider}`);
   if (provider === "gemini") {
     try {
@@ -480,6 +479,75 @@ app.post("/api/ai/analyze-report", async (req, res) => {
   }
 });
 
+app.post("/api/ai/translate-report-analysis", async (req, res) => {
+  const sections = req.body?.sections;
+  const language = req.body?.language;
+  if (!sections || typeof sections !== "object" || Array.isArray(sections) || !["en", "si", "singlish"].includes(language)) {
+    return res.status(400).json({ message: "Provide the current explanation and a supported language." });
+  }
+
+  const toTextArray = (value, limit) => Array.isArray(value)
+    ? value.filter((item) => typeof item === "string").slice(0, limit).map((item) => item.slice(0, 1200))
+    : [];
+  const sourceSections = {
+    summary: toTextArray(sections.summary, 8),
+    terms: toTextArray(sections.terms, 12),
+    printed_flags: toTextArray(sections.printed_flags, 12),
+    unclear: toTextArray(sections.unclear, 8),
+    questions_for_doctor: toTextArray(sections.questions_for_doctor, 8),
+    possible_causes: Array.isArray(sections.possible_causes) ? sections.possible_causes.slice(0, 3).map((cause) => ({
+      name: typeof cause?.name === "string" ? cause.name.slice(0, 300) : "",
+      reason: typeof cause?.reason === "string" ? cause.reason.slice(0, 1200) : "",
+      uncertainty: typeof cause?.uncertainty === "string" ? cause.uncertainty.slice(0, 500) : "",
+    })) : [],
+    follow_up_questions: toTextArray(sections.follow_up_questions, 5),
+    specialty_options: toTextArray(sections.specialty_options, 5),
+    answer_assessment: toTextArray(sections.answer_assessment, 5),
+  };
+  const schema = {
+    type: "json_schema",
+    json_schema: {
+      name: "translated_report_analysis",
+      strict: true,
+      schema: {
+        type: "object",
+        properties: {
+          summary: { type: "array", items: { type: "string" } },
+          terms: { type: "array", items: { type: "string" } },
+          printed_flags: { type: "array", items: { type: "string" } },
+          unclear: { type: "array", items: { type: "string" } },
+          questions_for_doctor: { type: "array", items: { type: "string" } },
+          possible_causes: reportSectionsSchema.json_schema.schema.properties.possible_causes,
+          follow_up_questions: { type: "array", items: { type: "string" } },
+          specialty_options: { type: "array", items: { type: "string" } },
+          answer_assessment: { type: "array", items: { type: "string" } },
+        },
+        required: ["summary", "terms", "printed_flags", "unclear", "questions_for_doctor", "possible_causes", "follow_up_questions", "specialty_options", "answer_assessment"],
+        additionalProperties: false,
+      },
+    },
+  };
+
+  try {
+    const result = await runAI({
+      system: `${languagePrompt(language)} Translate the supplied report explanation only. Do not reread or reinterpret the report, change any finding, add a diagnosis, or change the degree of uncertainty. Preserve every number, unit, reference range, and quoted medical/test name exactly. Translate explanations and questions naturally. Keep possible-cause names and medical terms as written, and translate their explanations. Return only the matching JSON structure.`,
+      user: `Translate this existing explanation into ${language === "si" ? "natural Sri Lankan Sinhala" : language === "singlish" ? "natural Singlish (Sinhala written in Latin letters)" : "plain English"}. Preserve meaning and structure exactly:\n${JSON.stringify(sourceSections)}`,
+      schema,
+      maxTokens: 1600,
+      temperature: 0,
+      allowGroqFallback: true,
+    });
+    const translated = JSON.parse(result.text);
+    for (const key of Object.keys(sourceSections)) {
+      if (!Array.isArray(translated[key])) throw new Error("Incomplete translation response");
+    }
+    return res.json({ sections: translated, model: result.model, provider: result.provider });
+  } catch (error) {
+    logAIRequestError("report explanation translation", error);
+    return res.status(503).json({ message: error.status === 429 ? "The AI service limit was reached. Try translating again later." : "Could not translate the current explanation. Please try again." });
+  }
+});
+
 app.post("/api/ai/report-follow-up", async (req, res) => {
   const answers = req.body?.answers;
   const sections = req.body?.sections;
@@ -515,6 +583,13 @@ app.post("/api/ai/report-follow-up", async (req, res) => {
     return res.json({ sections: { ...updated, possible_causes: updated.possible_causes.slice(0, 2), follow_up_questions: updated.follow_up_questions.slice(0, 3), specialty_options: updated.specialty_options.slice(0, 3), answer_assessment: answerAssessment }, model: result.model, provider: result.provider });
   } catch (error) {
     logAIRequestError("report follow-up", error);
+    if (error.status === 400) {
+      const detail = GEMINI_API_KEYS.reduce((message, key) => message.replaceAll(key, "[redacted]"), String(error.message || "Invalid request"))
+        .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+        .replace(/[\r\n\t]+/g, " ")
+        .slice(0, 220);
+      return res.status(503).json({ message: `${getActiveProvider()} rejected the follow-up request (400): ${detail}` });
+    }
     return res.status(503).json({ message: error.status === 429 ? "The AI service limit was reached. Try again later." : error.status ? `${getActiveProvider()} follow-up request failed (${error.status}). Check the backend terminal for details.` : "The AI returned an incomplete follow-up result. Check the backend terminal for details and try again." });
   }
 });
@@ -523,54 +598,34 @@ app.post("/api/ai/providers", async (req, res) => {
   const { specialty, district } = req.body || {};
   const districts = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
   if (typeof specialty !== "string" || !specialty.trim() || specialty.length > 100 || (district && !districts.includes(district))) return res.status(400).json({ message: "Choose a specialty and valid Sri Lankan district." });
-  if (getActiveProvider() !== "gemini" || !GEMINI_API_KEYS.length) {
-    const query = `${specialty} doctors hospitals ${district || "Sri Lanka"}`;
-    return res.json({ source: "Google Maps search", searchUrl: `https://www.google.com/maps/search/${encodeURIComponent(query)}`, message: "Gemini Maps grounding is not active. Open this current Google Maps search instead." });
-  }
+  if (!GEMINI_API_KEYS.length) return res.status(503).json({ message: "Gemini doctor search is not configured. Add a Gemini API key to backend/.env and restart the backend." });
   try {
-    const result = await runAI({ system: "Find currently listed healthcare facilities and doctors relevant to the requested specialty and Sri Lankan district. Use Google Maps grounding only. Never invent people or facilities. Treat results as unverified listings, not endorsements. Do not make medical recommendations.", user: `Find ${specialty} doctors and government/private hospitals in ${district || "Sri Lanka"}.`, maxTokens: 1200, tools: [{ googleMaps: {} }] });
-    const places = (result.grounding?.groundingChunks || []).map((chunk) => chunk.maps).filter((place) => place?.title && place?.uri).slice(0, 10).map(({ title, uri, placeId }) => ({ title, uri, placeId }));
-    return res.json({ summary: result.text, places, source: "Google Maps", model: result.model });
-  } catch { return res.status(503).json({ message: "Could not search Google Maps. Check Gemini access and Maps grounding availability." }); }
-});
-
-app.post("/api/providers/search", async (req, res) => {
-  const { service, specialty, district } = req.body || {};
-  const districts = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
-  if (!["government", "private", "doctor"].includes(service) || !districts.includes(district) || typeof specialty !== "string" || specialty.length > 80) {
-    return res.status(400).json({ message: "Choose a valid service, district, and search term." });
-  }
-  if (!GOOGLE_MAPS_API_KEY) return res.status(503).json({ message: "Google Maps Places API is not configured. Add GOOGLE_MAPS_API_KEY to backend/.env and restart the backend." });
-
-  const serviceLabel = service === "government" ? "government hospital" : service === "private" ? "private hospital" : "doctor";
-  const query = [specialty.trim(), serviceLabel, district, "Sri Lanka"].filter(Boolean).join(" ");
-  try {
-    const response = await globalThis.fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": GOOGLE_MAPS_API_KEY,
-        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.rating,places.userRatingCount",
-      },
-      body: JSON.stringify({ textQuery: query, pageSize: 10, languageCode: "en", regionCode: "LK" }),
-      signal: AbortSignal.timeout(15000),
+    const result = await runAI({
+      system: "Find a short list of currently listed doctors in Sri Lanka for the requested specialty and district using Google Search grounding. Only include doctor names and details supported by current search results; never invent names, qualifications, contact details, or sources. If reliable doctor listings cannot be found, say so. Give concise suggestions with the reason each result matches. Clearly label these as unverified search results, not endorsements or medical advice.",
+      user: `Search current web sources for up to 5 ${specialty} doctors in ${district}, Sri Lanka. Prefer official hospital, clinic, or doctor profile pages. Include the person's name, stated specialty, clinic/hospital and district only when supported by a source.`,
+      maxTokens: 900,
+      tools: [{ googleSearch: {} }],
+      providerOverride: "gemini",
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error("Google Places search failed", { status: response.status, message: String(data.error?.message || "Unknown error").slice(0, 200) });
-      return res.status(502).json({ message: "Google Maps could not complete this search. Check that Places API (New) is enabled, billing is active, and this key permits server-side Places requests." });
+    const sources = (result.grounding?.groundingChunks || [])
+      .map((chunk) => chunk.web)
+      .filter((source) => source?.title && source?.uri)
+      .slice(0, 10)
+      .map(({ title, uri }) => ({ title, url: uri }));
+    return res.json({ summary: result.text, sources, source: "Gemini Google Search", model: result.model });
+  } catch (error) {
+    logAIRequestError("doctor web search", error);
+    if (error.status === 400) return res.status(503).json({ message: "Gemini rejected the web search request. Check that the selected model supports Google Search grounding." });
+    if (error.status === 403) {
+      const detail = GEMINI_API_KEYS.reduce((message, key) => message.replaceAll(key, "[redacted]"), String(error.message || "Permission denied"))
+        .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+        .replace(/[\r\n\t]+/g, " ")
+        .slice(0, 220);
+      return res.status(503).json({ message: `Gemini denied the web search request (403): ${detail}` });
     }
-    const places = (data.places || []).map((place) => ({
-      id: place.id,
-      name: place.displayName?.text || "Unnamed place",
-      address: place.formattedAddress || "Address not listed",
-      mapUrl: place.googleMapsUri || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.displayName?.text || query)}`,
-      rating: place.rating ?? null,
-      ratingCount: place.userRatingCount ?? null,
-    }));
-    return res.json({ query, places, source: "Google Places" });
-  } catch {
-    return res.status(503).json({ message: "Could not connect to Google Maps. Check the backend internet connection and try again." });
+    if (error.status === 404) return res.status(503).json({ message: "The configured Gemini model was not found. Check GEMINI_MODEL in backend/.env." });
+    if (error.status === 429) return res.status(429).json({ message: "Gemini's request limit was reached. Wait and try the doctor search again." });
+    return res.status(503).json({ message: error.status ? `Gemini web search failed (${error.status}). Check the backend terminal for the provider reason.` : "Gemini could not connect to Google Search. Check the backend connection and try again." });
   }
 });
 

@@ -245,17 +245,15 @@
 .report-analysis-section { padding: 16px 18px; border: 1px solid #dce8e2; border-radius: 12px; background: #fbfdfc; }
 .report-analysis-section h3 { margin: 0 0 8px; color: var(--teal); font-size: 1rem; }
 .report-analysis-section p { margin: 0; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
-.provider-search-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+.provider-search-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 14px; }
 .provider-search-box-primary { border-color: #9bc9b4; background: #f5fbf7; }
 .provider-search-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.provider-hospital-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
-.provider-hospital-actions strong { min-width: 100%; }
 .provider-results-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid #dce8e2; }
 .provider-results-list { display: grid; gap: 10px; margin: 12px 0; padding-left: 24px; }
 .provider-results-list li { padding: 10px 12px; border: 1px solid #e1ebe6; border-radius: 9px; background: #fff; }
 .provider-results-list li p { margin: 3px 0 6px; font-size: .94rem; }
+.provider-results-list li p a { overflow-wrap: anywhere; }
 .provider-results-list li a, .provider-verification-links a { color: var(--teal); font-weight: 650; }
-.provider-rating { display: inline-block; margin-left: 10px; color: #795b00; font-size: .9rem; white-space: nowrap; }
 .provider-verification-links { margin-top: 12px !important; font-size: .9rem; }
 @media (max-width: 760px) { .provider-search-grid { grid-template-columns: 1fr; } }
 .report-evidence { margin-top: 16px; padding-top: 14px; border-top: 1px solid #dce8e2; }
