@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { formatFileSize, getReportFileError, REPORT_FILE_ACCEPT } from "../utils/reportFile";
 import { translate as t } from "../utils/i18n";
 import "./UploadReport.css";
@@ -19,36 +19,28 @@ function toPointList(value, fallback) {
   return cleaned.length ? cleaned : [fallback];
 }
 
-function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, language }) {
-  // ReportsView holds the in-memory selection while the sample is open.
+function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language }) {
+  // ReportsView holds the in-memory selection while appointment preparation is open.
   const [error, setError] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [analysisLanguage, setAnalysisLanguage] = useState(language);
+  const [analysisLanguage, setAnalysisLanguage] = useState(() => {
+    const savedLanguage = localStorage.getItem("report-language");
+    return ["si", "en", "singlish"].includes(savedLanguage) ? savedLanguage : "en";
+  });
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const [analysisError, setAnalysisError] = useState("");
   const [followUpAnswers, setFollowUpAnswers] = useState([]);
   const [isUpdatingAnalysis, setIsUpdatingAnalysis] = useState(false);
-  const [providerDistrict, setProviderDistrict] = useState("Colombo");
-  const [providers, setProviders] = useState(null);
-  const [providerError, setProviderError] = useState("");
   const inputRef = useRef(null);
   const browseRef = useRef(null);
   const dragDepth = useRef(0);
 
-  useEffect(() => {
-    setAnalysisLanguage(language);
-    if (analysis) {
-      setAnalysis(null);
-      setFollowUpAnswers([]);
-      setAnalysisError(t("Language changed. Analyze the report again to see the explanation in the selected language.", language));
-    }
-  }, [language]);
-
   function handleAnalysisLanguageChange(nextLanguage) {
     setAnalysisLanguage(nextLanguage);
+    localStorage.setItem("report-language", nextLanguage);
     if (analysis) {
       setAnalysis(null);
       setFollowUpAnswers([]);
@@ -110,7 +102,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
     setAnalysis("");
     setAnalysisError("");
     setError("");
-    setAnnouncement("File removed. Choose another demonstration report when you’re ready.");
+    setAnnouncement("File removed. Choose another report when you’re ready.");
     inputRef.current.value = "";
     browseRef.current.focus();
   }
@@ -165,15 +157,6 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
       setFollowUpAnswers(Array(data.sections.follow_up_questions?.length || 0).fill(""));
     } catch (err) { setAnalysisError(err.message); } finally { setIsUpdatingAnalysis(false); }
   }
-  async function searchProviders(specialty) {
-    setProviderError(""); setProviders(null);
-    try {
-      const response = await fetch("/api/ai/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ specialty, district: providerDistrict }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Could not find provider listings.");
-      setProviders(data);
-    } catch (err) { setProviderError(err.message); }
-  }
   return (
     <section className="upload-view page-width" aria-labelledby="upload-title">
       <button className="back-button" type="button" onClick={onBack}>
@@ -183,12 +166,12 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
       <div className="upload-heading">
         <p className="eyebrow">Your report, one step at a time</p>
         <h1 id="upload-title">Choose your medical report</h1>
-        <p>{t("Choose a synthetic or demonstration report. It stays on this device until you confirm cloud analysis.", language)}</p>
+        <p>{t("Choose a medical report to understand. It stays on this device until you confirm cloud analysis.", language)}</p>
       </div>
 
       <aside className="privacy-notice" aria-labelledby="privacy-title">
-        <strong id="privacy-title">{t("Prototype · demonstration files only", language)}</strong>
-        <p>{t("Use synthetic or demonstration reports only. Analysis sends extracted report text or up to 3 page images to the configured cloud AI. Do not upload real patient reports or personal medical information.", language)}</p>
+        <strong id="privacy-title">{t("Your privacy matters", language)}</strong>
+        <p>{t("Do not upload real patient reports or personal medical information. If you choose analysis, extracted text or up to 3 page images are sent to the cloud AI service.", language)}</p>
       </aside>
 
       <div className="upload-panel">
@@ -210,7 +193,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
           <h2>Drag and drop your report here</h2>
           <p>or choose a file from your device</p>
 
-          <label className="sr-only" htmlFor="report-file">Choose a demonstration medical report</label>
+          <label className="sr-only" htmlFor="report-file">Choose a medical report</label>
           <input
             className="sr-only"
             id="report-file"
@@ -256,7 +239,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
           </section>
         )}
 
-        <p className="selection-note">The selected file stays in browser memory. Returning Home or refreshing clears it. File type and size checks do not verify its contents or guarantee safety.</p>
+        <p className="selection-note">{t("Your file stays in this browser tab until you refresh. File checks do not verify its contents.", language)}</p>
         <div className="processing-notice">
           <div className="analysis-consent">
             <label htmlFor="report-analysis-language">{t("Explanation language", language)}</label>
@@ -267,19 +250,25 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
             </select>
             <label>
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} disabled={!selectedFile || isAnalyzing} />
-              I confirm this is a synthetic/demo report and agree to send its text or page images to cloud AI for possible causes and follow-up questions. Answers I provide will also be sent.
+              {t("I agree to send this report and any answers I provide to cloud AI for analysis.", language)}
             </label>
-            <p id="processing-note">The file and answers are sent to cloud AI and are not saved by this app. Possible causes are uncertain, are not a diagnosis, and do not recommend treatment. Google Maps searches use Gemini Maps grounding and may be billable.</p>
+            <p id="processing-note">{t("Your file is not saved by this app. AI output may be wrong; it is not a diagnosis or treatment advice.", language)}</p>
           </div>
-          <button className="upload-button" type="button" onClick={analyzeReport} disabled={!selectedFile || !consent || isAnalyzing} aria-describedby="processing-note">
-            {isAnalyzing ? "Analyzing…" : "Analyze Report"}
+          <button className={`upload-button analysis-submit-button${isAnalyzing ? " is-analyzing" : ""}`} type="button" onClick={analyzeReport} disabled={!selectedFile || !consent || isAnalyzing} aria-describedby="processing-note" aria-busy={isAnalyzing}>
+            {isAnalyzing && <span className="analysis-spinner" aria-hidden="true" />}
+            {isAnalyzing ? t("Analyzing…", language) : t("Analyze Report", language)}
           </button>
         </div>
         {analysisError && <p className="analysis-error" role="alert">{analysisError}</p>}
         {isAnalyzing && <p className="analysis-progress" role="status">Reading the report in your browser and preparing the cloud explanation…</p>}
         {analysis && (
           <section className="report-analysis-result" aria-labelledby="report-analysis-title" aria-live="polite">
-            <h2 id="report-analysis-title">{t("Report explanation", language)}</h2>
+            <div className="report-analysis-heading">
+              <h2 id="report-analysis-title">{t("Report explanation", language)}</h2>
+              <button className="secondary-button pdf-download-button" type="button" onClick={() => window.print()}>
+                Download as PDF
+              </button>
+            </div>
             <div className="report-analysis-sections">
               {(analysisSections[analysisLanguage] || analysisSections.si).map(([key, title]) => (
                 <article className="report-analysis-section" key={key}>
@@ -311,18 +300,17 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
               {analysis.follow_up_questions.map((question, i) => <label key={i} className="follow-up-question"><strong>{i + 1}. {question}</strong><textarea maxLength={500} value={followUpAnswers[i] || ""} onChange={(event) => setFollowUpAnswers((answers) => answers.map((value, index) => index === i ? event.target.value : value))} /></label>)}
               <button className="secondary-button" disabled={isUpdatingAnalysis || followUpAnswers.every((answer) => !answer.trim())}>{isUpdatingAnalysis ? "Updating…" : "Update possible causes"}</button>
             </form>}
-            {analysis.specialty_options?.length > 0 && <section className="report-analysis-section"><h3>{analysisLanguage === "en" ? "Specialties to discuss" : analysisLanguage === "singlish" ? "Discuss karanna puluwan specialties" : "සාකච්ඡා කළ හැකි විශේෂතා"}</h3><p>{analysis.specialty_options.join(", ")}</p><label>District <select value={providerDistrict} onChange={(event) => setProviderDistrict(event.target.value)}>{["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"].map((district) => <option key={district}>{district}</option>)}</select></label><div>{analysis.specialty_options.map((specialty) => <button className="secondary-button" type="button" key={specialty} onClick={() => searchProviders(specialty)}>Search {specialty}</button>)}</div>{providerError && <p role="alert">{providerError}</p>}{providers && <div><p>{providers.summary}</p><small>Google Maps listings; not endorsements. Verify doctor registration with SLMC and hospital details from official sources.</small><ul>{providers.places.map((place) => <li key={place.uri}><a href={place.uri} target="_blank" rel="noreferrer">{place.title}</a></li>)}</ul></div>}</section>}
           </section>
         )}
       </div>
 
-      <section className="sample-preview-prompt" aria-labelledby="sample-preview-title">
+      <section className="appointment-preparation-prompt" aria-labelledby="preparation-prompt-title">
         <div>
-          <h2 id="sample-preview-title">Explore a sample explanation</h2>
-          <p id="sample-preview-note">Open a fictional, prewritten example. No file is required, and your selected file will not be read or analyzed.</p>
+          <h2 id="preparation-prompt-title">Appointment Preparation</h2>
+          <p id="preparation-prompt-note">Make a checklist of questions and prepare for a conversation with your healthcare professional.</p>
         </div>
-        <button className="secondary-button" type="button" onClick={onViewSample} aria-describedby="sample-preview-note">
-          View Sample Explanation
+        <button className="secondary-button" type="button" onClick={onPrepare} aria-describedby="preparation-prompt-note">
+          Appointment Preparation
         </button>
       </section>
     </section>
@@ -330,3 +318,4 @@ function UploadReport({ selectedFile, onFileChange, onBack, onViewSample, langua
 }
 
 export default UploadReport;
+

@@ -31,7 +31,7 @@ export function getReportFileError(file) {
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    return "This file is larger than 10 MB. Choose a smaller demonstration report.";
+    return "This file is larger than 10 MB. Choose a smaller file.";
   }
 
   return "";

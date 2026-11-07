@@ -38,8 +38,3 @@ export function checklistReducer(questions, action) {
   }
 }
 
-export function filterProviders(providers, search) {
-  const query = search.trim().toLowerCase();
-  return providers.filter((provider) =>
-    provider.name.toLowerCase().includes(query) || provider.clinic.toLowerCase().includes(query));
-}

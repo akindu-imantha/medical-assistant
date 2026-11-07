@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import ProviderDirectory from "./ProviderDirectory";
+﻿import { useRef, useState } from "react";
+import OfficialHealthDirectories from "./OfficialHealthDirectories";
 import DoctorVisitChat from "./DoctorVisitChat";
 import { getQuestionError, MAX_QUESTION_LENGTH } from "../utils/appointmentPreparation";
 import { translate as t } from "../utils/i18n";
@@ -22,44 +22,43 @@ export default function AppointmentPreparation({ questions, dispatchQuestions, o
     }
     dispatchQuestions({ type: "add", id: `custom-${crypto.randomUUID()}`, text: draft });
     setDraft("");
-    setAnnouncement("Your question was added to the checklist.");
+    setAnnouncement(t("Your question was added to the checklist.", language));
     questionInput.current.focus();
   }
 
   function removeQuestion(id) {
     dispatchQuestions({ type: "remove", id });
-    setAnnouncement("Your custom question was removed.");
+    setAnnouncement(t("Your custom question was removed.", language));
     questionInput.current.focus();
   }
 
   return (
     <section className="preparation-view page-width" aria-labelledby="preparation-title">
       <button className="back-button" type="button" onClick={onBack}>
-        <span aria-hidden="true">←</span> {t("Back to Explanation", language)}
+        <span aria-hidden="true">←</span> {t("Back to Reports", language)}
       </button>
       <header className="explanation-header">
-        <span className="demo-badge">{t("Demo / Sample Data", language)}</span>
         <h1 id="preparation-title">{t("Appointment Preparation", language)}</h1>
-        <p>{t("Organize what you want to tell a healthcare professional and search health services by district.", language)}</p>
-        <div className="sample-context">
-          <strong>{t("A practice space, not a booking service.", language)}</strong>
-          <p>{t("Use demonstration questions only; do not enter personal medical information. Nothing here reads your selected report, matches you with a provider, or sends your questions anywhere.", language)}</p>
+        <p>{t("Make a simple plan for your visit: what to bring, what to ask, and what next steps to confirm.", language)}</p>
+        <div className="preparation-privacy">
+          <strong>{t("Your checklist stays in this browser tab.", language)}</strong>
+          <p>{t("This page does not save or send checklist items. Do not enter names, contact details, or real patient records.", language)}</p>
         </div>
       </header>
 
       <section className="preparation-panel" aria-labelledby="checklist-title">
-        <h2 id="checklist-title">{t("Your appointment checklist", language)}</h2>
-        <p>{t("Check a question when you feel prepared to bring it up. You can uncheck it at any time.", language)}</p>
-        <p className="preparation-status" role="status">{checkedCount} / {questions.length} {t("questions checked", language)}</p>
+        <h2 id="checklist-title">{t("Get ready for your visit", language)}</h2>
+        <p>{t("Tick an item when it is ready. These prompts are general reminders, not medical advice.", language)}</p>
+        <p className="preparation-status" role="status">{checkedCount} / {questions.length} {t("items ready", language)}</p>
         <ul className="preparation-checklist">
           {questions.map((question) => (
             <li key={question.id} className={question.checked ? "is-checked" : ""}>
               <label>
                 <input type="checkbox" checked={question.checked} onChange={() => dispatchQuestions({ type: "toggle", id: question.id })} />
-                <span>{question.text}{question.custom && <small>{t("Your question", language)}</small>}</span>
+                <span>{question.custom ? question.text : t(question.text, language)}{question.custom && <small>{t("Your question", language)}</small>}</span>
               </label>
               {question.custom && (
-                <button className="remove-button" type="button" onClick={() => removeQuestion(question.id)} aria-label={`Remove question: ${question.text}`}>
+                <button className="remove-button" type="button" onClick={() => removeQuestion(question.id)} aria-label={`${t("Remove question:", language)} ${question.text}`}>
                   {t("Remove", language)}
                 </button>
               )}
@@ -68,8 +67,8 @@ export default function AppointmentPreparation({ questions, dispatchQuestions, o
         </ul>
 
         <form className="question-form" onSubmit={addQuestion}>
-          <label htmlFor="custom-question">{t("Add your own demonstration question", language)}</label>
-          <p id="question-help">{t("Up to", language)} {MAX_QUESTION_LENGTH} {t("characters. Keep personal or patient details out of this prototype.", language)}</p>
+          <label htmlFor="custom-question">{t("Add a question to discuss", language)}</label>
+          <p id="question-help">{t("Up to 240 characters. Do not include names, identifying details, or real report text.", language)}</p>
           <div className="preparation-input-row">
             <input
               id="custom-question"
@@ -78,21 +77,21 @@ export default function AppointmentPreparation({ questions, dispatchQuestions, o
               onChange={(event) => { setDraft(event.target.value); setError(""); }}
               maxLength={MAX_QUESTION_LENGTH}
               autoComplete="off"
-              placeholder={t("What would I like clarified?", language)}
+              placeholder={t("What would I like my clinician to explain?", language)}
               aria-describedby="question-help question-error"
               aria-invalid={Boolean(error)}
             />
             <button className="upload-button" type="submit">{t("Add question", language)}</button>
           </div>
-          <p id="question-error" className="question-error" role="alert">{error}</p>
+          <p id="question-error" className="question-error" role="alert">{t(error, language)}</p>
           <p className="sr-only" role="status">{announcement}</p>
         </form>
-        <p className="preparation-memory-note">Your checklist stays in React memory while you move between Reports, the sample explanation, and this page. Home or a refresh clears it. Unsubmitted text is cleared when you leave this page.</p>
+        <p className="preparation-memory-note">{t("Your checklist is temporary. Leaving this page or refreshing clears it.", language)}</p>
       </section>
 
       <DoctorVisitChat language={language} />
-      <ProviderDirectory language={language} />
-      <p className="preparation-disclaimer">This page helps prepare a conversation and find official directories. It does not diagnose, recommend treatment, choose a specialty, or refer you to a provider.</p>
+      <OfficialHealthDirectories language={language} />
+      <p className="preparation-disclaimer">{t("This page helps you organize a conversation. It does not diagnose, recommend treatment, book appointments, or refer you to a provider.", language)}</p>
     </section>
   );
 }

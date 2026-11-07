@@ -69,6 +69,7 @@
   border: 1px solid #e3ebe6;
   border-radius: 12px;
   background: white;
+  animation: assistant-message-in 240ms ease-out both;
 }
 
 .assistant-message.user { margin-left: 24px; }
@@ -109,6 +110,15 @@
 .assistant-form-footer span { color: var(--muted); font-size: 12px; }
 .assistant-form button:disabled { cursor: not-allowed; opacity: 0.55; }
 .assistant-error { margin: 14px 0 0; color: #923e30; font-size: 13px; line-height: 1.6; }
+
+@keyframes assistant-message-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-message { animation: none; }
+}
 
 @media (max-width: 600px) {
   .medical-assistant { padding: 20px; }

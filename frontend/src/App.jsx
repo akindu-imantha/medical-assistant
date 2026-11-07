@@ -17,25 +17,27 @@ function Icon({ name }) {
 }
 
 const steps = [
-  { icon: "upload", title: "Upload Your Report", description: "Choose a synthetic report and get a plain-language, non-diagnostic explanation." },
+  { icon: "upload", title: "Upload Your Report", description: "Get a plain-language explanation of your report for discussion with a healthcare professional." },
   { icon: "report", title: "Understand the Information", description: "Explore medical terms and report information in clear, everyday language." },
   { icon: "conversation", title: "Prepare for Your Appointment", description: "Feel more prepared to ask questions and discuss your report with your healthcare professional." },
 ];
 
 function App() {
-  const [language, setLanguage] = useState(() => localStorage.getItem("app-language") === "si" ? "si" : "en");
-  function changeLanguage() {
-    const nextLanguage = language === "en" ? "si" : "en";
+  const [language, setLanguage] = useState(() => {
+    const savedLanguage = localStorage.getItem("app-language");
+    return ["si", "en", "singlish"].includes(savedLanguage) ? savedLanguage : "en";
+  });
+  function changeLanguage(nextLanguage) {
     setLanguage(nextLanguage);
     localStorage.setItem("app-language", nextLanguage);
-    document.documentElement.lang = nextLanguage;
+    document.documentElement.lang = nextLanguage === "si" ? "si" : "en";
   }
+  function toggleLanguage() { changeLanguage(language === "en" ? "si" : "en"); }
   const { view, phase, navigate, mainRef, contentRef, transitionStyle } = usePageTransition();
   const isChangingPage = phase !== "idle";
   const pageTitleId = {
     home: "hero-title",
     upload: "upload-title",
-    explanation: "explanation-title",
     preparation: "preparation-title",
   }[view];
   const [message, setMessage] = useState("Connecting...");
@@ -82,7 +84,7 @@ function App() {
           <nav className="navigation" data-view={view === "home" ? "home" : "upload"} aria-label="Main navigation">
             <button type="button" onClick={() => navigate("home")} aria-disabled={isChangingPage} aria-current={view === "home" ? "page" : undefined}>{t("Home", language)}</button>
             <button type="button" onClick={() => navigate("upload")} aria-disabled={isChangingPage} aria-current={view !== "home" ? "page" : undefined}>{t("Reports", language)}</button>
-            <button className="language-toggle" type="button" onClick={changeLanguage} aria-label={language === "en" ? "Switch language to Sinhala" : "භාෂාව English වෙත මාරු කරන්න"}>{language === "en" ? "සිංහල" : "English"}</button>
+            <button className="language-toggle" type="button" onClick={toggleLanguage} aria-label={language === "en" ? "Switch language to Sinhala" : "භාෂාව English වෙත මාරු කරන්න"}>{language === "en" ? "සිංහල" : "English"}</button>
           </nav>
         </div>
       </header>
@@ -96,9 +98,7 @@ function App() {
         aria-labelledby={pageTitleId}
       >
         <div className={`page-content page-${phase}`} ref={contentRef} inert={isChangingPage}>
-        {view !== "home" ? (
-          <ReportsView view={view} onNavigate={navigate} language={language} />
-        ) : (
+        {view === "home" && (
           <>
         <section className="hero page-width" aria-labelledby="hero-title">
           <div className="hero-copy">
@@ -109,7 +109,7 @@ function App() {
               <button className="upload-button" type="button" onClick={() => navigate("upload")} aria-describedby="upload-note"><Icon name="upload" />{t("Upload Report", language)}</button>
               <a className="how-link" href="#how-it-works">{t("See how it works", language)} <Icon name="arrow" /></a>
             </div>
-            <p className="availability-note" id="upload-note">{t("Analyze a synthetic demonstration report and get a plain-language explanation.", language)}</p>
+            <p className="availability-note" id="upload-note">{t("Get a plain-language explanation of your report for discussion with a healthcare professional.", language)}</p>
           </div>
           <div className="hero-visual" aria-hidden="true">
             <div className="visual-orbit orbit-one"></div>
@@ -139,6 +139,9 @@ function App() {
         </section>
           </>
         )}
+        <div hidden={view === "home"} aria-hidden={view === "home"} inert={view === "home"}>
+          <ReportsView view={view} onNavigate={navigate} language={language} />
+        </div>
         </div>
       </main>
       <footer className="site-footer">

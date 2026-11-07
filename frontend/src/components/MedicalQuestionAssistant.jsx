@@ -18,7 +18,7 @@ export default function MedicalQuestionAssistant({ language = "en" }) {
   useEffect(() => {
     let isActive = true;
 
-    fetch("/api/ai/status")
+    fetch("/api/ai/status?for=assistant")
       .then((response) => response.json())
       .then((data) => {
         if (isActive) setConnection({ checking: false, ...data });

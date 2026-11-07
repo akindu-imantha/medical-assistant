@@ -47,7 +47,7 @@ async function prepareImage(file) {
 
 async function renderScannedPdf(pdf) {
   if (pdf.numPages > MAX_SCAN_PAGES) {
-    throw new Error("This scanned PDF has more than 3 pages. For the demo, choose a PDF with up to 3 scanned pages or upload individual pages.");
+    throw new Error("This scanned PDF has more than 3 pages. Choose a PDF with up to 3 scanned pages or upload individual pages.");
   }
 
   const images = [];

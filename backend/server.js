@@ -1,4 +1,4 @@
-
+﻿
 require("dotenv").config();
 
 const express = require("express");
@@ -13,7 +13,6 @@ const GROQ_MODEL = process.env.GROQ_MODEL || "qwen/qwen3.8-27b";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY;
 const AI_PROVIDER_SETTING = process.env.AI_PROVIDER || "auto";
 
 function getActiveProvider() {
@@ -115,6 +114,54 @@ async function getGroqErrorDetails(response) {
   return { code, message: safeMessage };
 }
 
+async function fetchAIWithRetry(url, options) {
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
+      if (attempt === 0 && (response.status === 429 || response.status >= 500)) {
+        await response.body?.cancel().catch(() => {});
+        const retryAfter = Number(response.headers.get("retry-after"));
+        const delay = response.status === 429 && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 3000)
+          : 800;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt > 0) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+  }
+  if (lastError) throw lastError;
+  return fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
+}
+
+function getAIErrorMessage(error) {
+  if (error.status === 429) return "The AI service is busy or its usage limit was reached. Please wait a moment and try again.";
+  if (error.status === 401 || error.status === 403) return "The AI provider rejected its API key or access. Check the backend provider key and permissions.";
+  if (error.status === 404) return "The configured AI model was not found. Check the model name in backend/.env.";
+  if (error.status >= 500) return "The AI provider is temporarily unavailable. Please try again shortly.";
+  if (error.name === "TimeoutError" || error.name === "AbortError") return "The AI provider took too long to respond. Please try again with a shorter report.";
+  return "Could not reach the cloud AI service after retrying. Check the backend internet connection and provider settings, then try again.";
+}
+
+function logAIError(operation, error, provider = getActiveProvider()) {
+  console.error(`${operation} failed`, {
+    provider,
+    status: error.status || null,
+    name: error.name || "Error",
+    message: String(error.message || "Unknown error")
+      .replaceAll(GROQ_API_KEY || "\u0000", "[redacted]")
+      .replaceAll(GEMINI_API_KEY || "\u0000", "[redacted]")
+      .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+      .replace(/[\r\n\t]+/g, " ")
+      .slice(0, 240),
+  });
+}
+
 function languagePrompt(language) {
   return languageInstructions[language] || languageInstructions.auto;
 }
@@ -165,18 +212,18 @@ function getGeminiImageParts(images) {
   return images.map((image) => { const match = image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/); return { inlineData: { mimeType: match[1], data: match[2] } }; });
 }
 
-async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, tools = [] }) {
-  const provider = getActiveProvider();
+async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, provider: providerOverride }) {
+  const provider = providerOverride || getActiveProvider();
   if (!isProviderConfigured(provider)) throw new Error(`AI_NOT_CONFIGURED:${provider}`);
   if (provider === "gemini") {
-    const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }, ...getGeminiImageParts(images)] }], generationConfig: { temperature, maxOutputTokens: maxTokens, ...(schema ? { responseMimeType: "application/json", responseSchema: toGeminiSchema(schema.json_schema.schema) } : {}) }, ...(tools.length ? { tools } : {}) };
-    const response = await fetch(`${GEMINI_API_URL}/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+    const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }, ...getGeminiImageParts(images)] }], generationConfig: { temperature, maxOutputTokens: maxTokens, ...(schema ? { responseMimeType: "application/json", responseSchema: toGeminiSchema(schema.json_schema.schema) } : {}) } };
+    const response = await fetchAIWithRetry(`${GEMINI_API_URL}/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY }, body: JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) { const message = String(data.error?.message || "Gemini request failed").replaceAll(GEMINI_API_KEY, "[redacted]").replace(/[\r\n\t]+/g, " ").slice(0, 250); const error = new Error(message); error.status = response.status; throw error; }
-    return { text: (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim(), model: GEMINI_MODEL, provider, grounding: data.candidates?.[0]?.groundingMetadata };
+    return { text: (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim(), model: GEMINI_MODEL, provider };
   }
   const content = [{ type: "text", text: user }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))];
-  const response = await fetch(`${GROQ_API_URL}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_API_KEY}` }, body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: images.length ? content : user }], ...(schema ? { response_format: schema } : {}), temperature, max_completion_tokens: maxTokens }), signal: AbortSignal.timeout(60000) });
+  const response = await fetchAIWithRetry(`${GROQ_API_URL}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_API_KEY}` }, body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: images.length ? content : user }], ...(schema ? { response_format: schema } : {}), temperature, max_completion_tokens: maxTokens }) });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) { const error = new Error(data.error?.message || "Groq request failed"); error.status = response.status; error.code = data.error?.code; throw error; }
   return { text: data.choices?.[0]?.message?.content?.trim() || "", model: GROQ_MODEL, provider };
@@ -200,7 +247,7 @@ app.get("/api/health", (req, res) => {
 });
 
 app.get("/api/ai/status", async (req, res) => {
-  const provider = getActiveProvider();
+  const provider = req.query.for === "assistant" ? "gemini" : getActiveProvider();
   const model = getProviderModel(provider);
   if (!isProviderConfigured(provider)) return res.json({ available: false, provider, model, message: `Cloud AI is not configured. Add a ${provider === "gemini" ? "Gemini" : "Groq"} API key to backend/.env and restart the backend.` });
   try {
@@ -265,7 +312,7 @@ app.post("/api/ai/chat", async (req, res) => {
     return res.status(400).json({ message: "Choose a supported reply language." });
   }
 
-  const provider = getActiveProvider();
+  const provider = "gemini";
   if (!isProviderConfigured(provider)) {
     return res.status(503).json({
       message: `Cloud AI is not configured. Add a ${provider === "gemini" ? "Gemini" : "Groq"} API key to backend/.env and restart the backend.`,
@@ -273,14 +320,15 @@ app.post("/api/ai/chat", async (req, res) => {
   }
 
   try {
-    const result = await runAI({ system: `${assistantInstructions} ${languagePrompt(language)}`, user: message, maxTokens: 500 });
+    const result = await runAI({ system: `${assistantInstructions} ${languagePrompt(language)}`, user: message, maxTokens: 500, provider });
     if (!result.text) {
       return res.status(503).json({ message: "The cloud AI returned an empty answer. Try again." });
     }
     return res.json({ answer: result.text, model: result.model, provider: result.provider });
   } catch (error) {
+    logAIError("AI chat request", error, provider);
     return res.status(503).json({
-      message: error.status === 429 ? "The AI service is busy or its usage limit was reached. Please try again later." : "Could not reach the cloud AI service. Check the backend internet connection and provider settings.",
+      message: getAIErrorMessage(error),
     });
   }
 });
@@ -338,7 +386,8 @@ app.post("/api/ai/analyze-report", async (req, res) => {
     sections.specialty_options = normalizePoints(sections.specialty_options, "").filter(Boolean).slice(0, 5);
     return res.json({ sections, model: result.model, provider: result.provider });
   } catch (error) {
-    return res.status(503).json({ message: error.status === 429 ? "The AI service is busy or its usage limit was reached. Please try again later." : "Could not reach the cloud AI service. Check the backend internet connection, model and API key." });
+    logAIError("Report analysis request", error);
+    return res.status(503).json({ message: getAIErrorMessage(error) });
   }
 });
 
@@ -360,61 +409,7 @@ app.post("/api/ai/report-follow-up", async (req, res) => {
   }
 });
 
-app.post("/api/ai/providers", async (req, res) => {
-  const { specialty, district } = req.body || {};
-  const districts = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
-  if (typeof specialty !== "string" || !specialty.trim() || specialty.length > 100 || (district && !districts.includes(district))) return res.status(400).json({ message: "Choose a specialty and valid Sri Lankan district." });
-  if (getActiveProvider() !== "gemini" || !GEMINI_API_KEY) {
-    const query = `${specialty} doctors hospitals ${district || "Sri Lanka"}`;
-    return res.json({ source: "Google Maps search", searchUrl: `https://www.google.com/maps/search/${encodeURIComponent(query)}`, message: "Gemini Maps grounding is not active. Open this current Google Maps search instead." });
-  }
-  try {
-    const result = await runAI({ system: "Find currently listed healthcare facilities and doctors relevant to the requested specialty and Sri Lankan district. Use Google Maps grounding only. Never invent people or facilities. Treat results as unverified listings, not endorsements. Do not make medical recommendations.", user: `Find ${specialty} doctors and government/private hospitals in ${district || "Sri Lanka"}.`, maxTokens: 1200, tools: [{ googleMaps: {} }] });
-    const places = (result.grounding?.groundingChunks || []).map((chunk) => chunk.maps).filter((place) => place?.title && place?.uri).slice(0, 10).map(({ title, uri, placeId }) => ({ title, uri, placeId }));
-    return res.json({ summary: result.text, places, source: "Google Maps", model: result.model });
-  } catch { return res.status(503).json({ message: "Could not search Google Maps. Check Gemini access and Maps grounding availability." }); }
-});
-
-app.post("/api/providers/search", async (req, res) => {
-  const { service, specialty, district } = req.body || {};
-  const districts = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
-  if (!["government", "private", "doctor"].includes(service) || !districts.includes(district) || typeof specialty !== "string" || specialty.length > 80) {
-    return res.status(400).json({ message: "Choose a valid service, district, and search term." });
-  }
-  if (!GOOGLE_MAPS_API_KEY) return res.status(503).json({ message: "Google Maps Places API is not configured. Add GOOGLE_MAPS_API_KEY to backend/.env and restart the backend." });
-
-  const serviceLabel = service === "government" ? "government hospital" : service === "private" ? "private hospital" : "doctor";
-  const query = [specialty.trim(), serviceLabel, district, "Sri Lanka"].filter(Boolean).join(" ");
-  try {
-    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": GOOGLE_MAPS_API_KEY,
-        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.rating,places.userRatingCount",
-      },
-      body: JSON.stringify({ textQuery: query, pageSize: 10, languageCode: "en", regionCode: "LK" }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error("Google Places search failed", { status: response.status, message: String(data.error?.message || "Unknown error").slice(0, 200) });
-      return res.status(502).json({ message: "Google Maps could not complete this search. Check that Places API (New) is enabled, billing is active, and this key permits server-side Places requests." });
-    }
-    const places = (data.places || []).map((place) => ({
-      id: place.id,
-      name: place.displayName?.text || "Unnamed place",
-      address: place.formattedAddress || "Address not listed",
-      mapUrl: place.googleMapsUri || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.displayName?.text || query)}`,
-      rating: place.rating ?? null,
-      ratingCount: place.userRatingCount ?? null,
-    }));
-    return res.json({ query, places, source: "Google Places" });
-  } catch {
-    return res.status(503).json({ message: "Could not connect to Google Maps. Check the backend internet connection and try again." });
-  }
-});
-
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
+

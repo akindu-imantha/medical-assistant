@@ -69,7 +69,7 @@ export default function DoctorVisitChat({ language = "en" }) {
     <section className="preparation-panel visit-chat" aria-labelledby="visit-chat-title">
       <h2 id="visit-chat-title">{copy.title}</h2>
       <p>{t("Answer a few optional questions to organize what you want to tell a healthcare professional. This guided conversation does not try to identify a disease.", language)}</p>
-      <p className="visit-chat-privacy">{t("Use synthetic/demo information only in this prototype. Your answers stay in this page and are not sent to the AI service or saved.", language)}</p>
+      <p className="visit-chat-privacy">{t("Your answers stay in this page and are not sent to the AI service or saved.", language)}</p>
 
       {!active ? (
         <button className="upload-button" type="button" onClick={start}>{copy.start}</button>
