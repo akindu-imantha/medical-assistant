@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReportsView from "./components/ReportsView";
 import usePageTransition from "./hooks/usePageTransition";
 import { translate as t } from "./utils/i18n";
@@ -27,12 +27,23 @@ function App() {
     const savedLanguage = localStorage.getItem("app-language");
     return ["si", "en", "singlish"].includes(savedLanguage) ? savedLanguage : "en";
   });
+  const [isLanguageChanging, setIsLanguageChanging] = useState(false);
+  const languageTimer = useRef(null);
+  const [showHowDetails, setShowHowDetails] = useState(false);
   function changeLanguage(nextLanguage) {
+    window.clearTimeout(languageTimer.current);
+    setIsLanguageChanging(true);
     setLanguage(nextLanguage);
     localStorage.setItem("app-language", nextLanguage);
     document.documentElement.lang = nextLanguage === "si" ? "si" : "en";
+    languageTimer.current = window.setTimeout(() => setIsLanguageChanging(false), 420);
   }
   function toggleLanguage() { changeLanguage(language === "en" ? "si" : "en"); }
+  function revealHowDetails(event) {
+    event.preventDefault();
+    setShowHowDetails(true);
+    document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
   const { view, phase, navigate, mainRef, contentRef, transitionStyle } = usePageTransition();
   const isChangingPage = phase !== "idle";
   const pageTitleId = {
@@ -42,8 +53,10 @@ function App() {
   }[view];
   const [message, setMessage] = useState("Connecting...");
   const [status, setStatus] = useState("loading");
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
 
   useEffect(() => {
+    const loadingTimer = window.setTimeout(() => setIsInitialLoading(false), 850);
     async function checkBackend() {
       try {
         const response = await fetch(
@@ -66,10 +79,12 @@ function App() {
     }
 
     checkBackend();
+    return () => window.clearTimeout(loadingTimer);
   }, []);
 
   return (
-    <div className="homepage" id="home" lang={language}>
+    <div className={`homepage${isLanguageChanging ? " language-changing" : ""}`} id="home" lang={language}>
+      {isInitialLoading && <div className="startup-loader" role="status" aria-live="polite"><div className="startup-loader-brand"><span className="brand-mark" aria-hidden="true">+</span><span className="startup-loader-name">AI Medical<span className="brand-subtitle">Report Assistant</span></span></div><span className="startup-loader-spinner" aria-hidden="true" /><strong>Getting things ready</strong><span className="startup-loader-caption">Loading your report assistant…</span></div>}
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="site-header">
         <div className="page-width header-content">
@@ -79,7 +94,7 @@ function App() {
             if (view === "home" && !isChangingPage) window.scrollTo(0, 0);
           }} aria-disabled={isChangingPage} aria-label="AI Medical Report Assistant home">
             <span className="brand-mark" aria-hidden="true">+</span>
-            <span>AI Medical<span className="brand-subtitle">Report Assistant</span></span>
+            <span className="brand-name">AI Medical<span className="brand-subtitle">Report Assistant</span></span>
           </a>
           <nav className="navigation" data-view={view === "home" ? "home" : "upload"} aria-label="Main navigation">
             <button type="button" onClick={() => navigate("home")} aria-disabled={isChangingPage} aria-current={view === "home" ? "page" : undefined}>{t("Home", language)}</button>
@@ -107,7 +122,7 @@ function App() {
             <p className="hero-description">{t("Medical language can feel overwhelming. We’re creating a simpler way to understand your reports, explore unfamiliar terms, and prepare for conversations with your healthcare professional.", language)}</p>
             <div className="hero-actions">
               <button className="upload-button" type="button" onClick={() => navigate("upload")} aria-describedby="upload-note"><Icon name="upload" />{t("Upload Report", language)}</button>
-              <a className="how-link" href="#how-it-works">{t("See how it works", language)} <Icon name="arrow" /></a>
+              <a className="how-link" href="#how-it-works" onClick={revealHowDetails}>{t("See how it works", language)} <Icon name="arrow" /></a>
             </div>
             <p className="availability-note" id="upload-note">{t("Get a plain-language explanation of your report for discussion with a healthcare professional.", language)}</p>
           </div>
@@ -124,7 +139,7 @@ function App() {
             <div className="conversation-note"><span className="note-icon"><Icon name="conversation" /></span><div><strong>Better questions start here</strong><span>For your next appointment</span></div></div>
           </div>
         </section>
-        <section className="how-section" id="how-it-works" aria-labelledby="how-title">
+        <section className={`how-section${showHowDetails ? " is-revealed" : ""}`} id="how-it-works" aria-labelledby="how-title">
           <div className="page-width">
             <div className="section-heading"><p className="eyebrow">{t("A simpler way forward", language)}</p><h2 id="how-title">{t("How It Works", language)}</h2><p>{t("Designed to help you move from unfamiliar words to more informed conversations.", language)}</p></div>
             <div className="steps-grid">
