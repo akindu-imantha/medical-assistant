@@ -1,10 +1,9 @@
-import { useReducer, useState } from "react";
+﻿import { useReducer, useState } from "react";
 import UploadReport from "./UploadReport";
 import AppointmentPreparation from "./AppointmentPreparation";
 import { checklistReducer, createChecklist } from "../utils/appointmentPreparation";
 
 export default function ReportsView({ view, onNavigate, language }) {
-  // Keep the upload screen mounted so its file and explanation survive navigation.
   const [selectedFile, setSelectedFile] = useState(null);
   const [questions, dispatchQuestions] = useReducer(checklistReducer, undefined, createChecklist);
 
@@ -20,12 +19,12 @@ export default function ReportsView({ view, onNavigate, language }) {
         />
       </div>
       {view === "preparation" && (
-      <AppointmentPreparation
-        language={language}
-        questions={questions}
-        dispatchQuestions={dispatchQuestions}
-        onBack={() => onNavigate("upload")}
-      />
+        <AppointmentPreparation
+          language={language}
+          questions={questions}
+          dispatchQuestions={dispatchQuestions}
+          onBack={() => onNavigate("upload")}
+        />
       )}
     </>
   );
