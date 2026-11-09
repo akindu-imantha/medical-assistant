@@ -1,8 +1,9 @@
-# Demo report upload API
+# Backend demo API
 
-This endpoint is for **synthetic or demonstration files only**. It is not a
-production medical-data service. It cannot determine whether a document contains
-real patient information. No file is retained, interpreted, or forwarded.
+The backend includes AI explanation endpoints and a separate demo upload
+validation endpoint. This is a prototype, not a production medical-data service.
+Use synthetic or demonstration reports only. It cannot determine whether a
+document contains real patient information.
 
 ## Run and check
 
@@ -13,6 +14,52 @@ From `backend`, run `npm run dev` (or `npm start`). Configuration still comes fr
   in-memory PDF/JPEG/PNG fixtures. Limit tests pad generated buffers; they create
   no fixture files. No extra test dependencies are required.
 - `npm run check`: syntax-checks the backend application and upload modules.
+
+## AI report demo
+
+The frontend reads selectable PDF text or prepares page images in the browser,
+then sends report content to the backend for AI explanation. The selected
+modality is passed as context for blood, X-ray, CT, MRI, ultrasound, urine, or
+ECG reports. It does not independently verify the selected type. The prototype
+does not support DICOM image files or raw ECG waveform analysis.
+
+AI analysis requires a configured cloud provider key in `.env` and network
+access. Gemini is preferred in `AI_PROVIDER=auto`; report analysis can fall back
+to Groq when configured. Doctor search specifically uses Gemini Google Search
+grounding to return current links. Search results are not endorsements; verify
+practitioner registration and facility information through linked official
+sources.
+
+The API routes used by the demo are:
+
+- `POST /api/ai/analyze-report`: report text or page images, language, consent,
+  and optional report type; returns summary sections, possible unconfirmed
+  causes, follow-up questions, and specialty options.
+- `POST /api/ai/translate-report-analysis`: translates the existing explanation
+  without intentionally reinterpreting the findings.
+- `POST /api/ai/report-follow-up`: applies optional symptom details and answers
+  to the existing explanation.
+- `POST /api/ai/providers`: searches current web listings for a requested
+  specialty and Sri Lankan district.
+- `GET /api/ai/status`: checks configured provider/model availability.
+
+These features provide educational suggestions only. AI results may be
+incorrect or incomplete, are not confirmed diagnoses, and must be reviewed by a
+qualified medical professional. Do not use this prototype to choose treatment or
+medication, and do not send real patient data.
+
+## Gemini API key rotation
+
+Set `AI_PROVIDER=gemini` (or `auto`) and add keys to `GEMINI_API_KEY_1`,
+`GEMINI_API_KEY_2`, and additional numbered slots in `backend/.env`. The backend
+reads these values when it starts, so restart it after changing `.env`.
+
+Gemini requests reserve the next configured slot in round-robin order. If a
+request is rejected for a retryable key, quota, or temporary provider error, the
+backend tries the other configured keys before returning an error. This only
+helps when the keys have usable access; multiple keys from one Google project
+still share that project's quota. Responses identify the provider, model, and
+Gemini key slot used, but never return the API key itself.
 
 ## POST /api/reports/upload
 
@@ -108,9 +155,11 @@ can also be rejected by Node before Express receives the request.
 5. Try a synthetic file larger than 10,000,000 bytes (413), a raw JSON body (415),
    and a manually set multipart Content-Type with no boundary (400).
 6. Confirm `GET /api/health` still returns the original success response. The
-   frontend remains disconnected from the upload endpoint.
+   frontend's AI analysis workflow is separate from this standalone upload
+   validation endpoint.
 
-No authentication, durable storage, real booking, AI, or processing is included.
-The existing CORS configuration is preserved; CORS is not authentication.
+The upload endpoint has no authentication or durable storage. It validates and
+discards files only; it does not extract or process report contents. The
+existing CORS configuration is preserved; CORS is not authentication.
 
 Middleware reference: [Multer documentation](https://github.com/expressjs/multer).

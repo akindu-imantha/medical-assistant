@@ -8,10 +8,8 @@
   "Get ready for your visit": "ඔබේ හමුවට සූදානම් වන්න",
   "Tick an item when it is ready. These prompts are general reminders, not medical advice.": "සූදානම් වූ විට අයිතමයක් සලකුණු කරන්න. මේවා සාමාන්‍ය මතක් කිරීම් පමණි; වෛද්‍ය උපදෙස් නොවේ.",
   "items ready": "අයිතම සූදානම්",
-  "Your question": "ඔබේ ප්‍රශ්නය",
   "Add a question to discuss": "සාකච්ඡා කිරීමට ප්‍රශ්නයක් එක් කරන්න",
   "What would I like my clinician to explain?": "වෛද්‍ය වෘත්තිකයාගෙන් පැහැදිලි කරගැනීමට මට අවශ්‍ය කුමක්ද?",
-  "Add question": "ප්‍රශ්නය එක් කරන්න",
   "Your checklist is temporary. Leaving this page or refreshing clears it.": "ඔබේ ලැයිස්තුව තාවකාලිකයි. මෙම පිටුවෙන් පිටවීම හෝ නැවත පූරණය කිරීමෙන් එය මැකේ.",
   "Official health directories": "නිල සෞඛ්‍ය නාමාවලි",
   "Use these official sources to check facility details and practitioner registration. This app does not search for or endorse providers.": "ආයතන තොරතුරු සහ වෘත්තික ලියාපදිංචිය පරීක්ෂා කිරීමට මෙම නිල මූලාශ්‍ර භාවිත කරන්න. මෙම යෙදුම සේවා සපයන්නන් සොයන්නේ හෝ නිර්දේශ කරන්නේ නැත.",
@@ -51,6 +49,5 @@
 export function translate(text, language) {
   return language === "si" ? (si[text] || text) : text;
 }
-
 
 
