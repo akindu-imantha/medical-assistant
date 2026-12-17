@@ -1,10 +1,11 @@
 ﻿
-require("dotenv").config();
+const path = require("node:path");
+require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 
 const express = require("express");
 const cors = require("cors");
 const { createApp } = require("./app");
-const app = createApp();
+const app = createApp({ serveFrontend: require.main === module });
 
 const PORT = process.env.PORT || 5000;
 const GROQ_API_URL = "https://api.groq.com/openai/v1";
@@ -656,6 +657,11 @@ app.use((error, req, res, next) => {
   console.error("Backend request failed", { status: error.status || null, type: error.type || "request_error" });
   return res.status(500).json({ message: "The backend could not process this request. Please retry." });
 });
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

@@ -1,0 +1,19 @@
+{
+  "name": "medical-report-assistant",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "start": "npm run build && node backend/server.js",
+    "build": "npm run build --workspace frontend",
+    "test": "npm run test --prefix backend",
+    "check": "node --check api/index.js && node --check scripts/dev.js && npm run check --prefix backend",
+    "lint": "node node_modules/eslint/bin/eslint.js --config frontend/eslint.config.js frontend/src frontend/vite.config.js frontend/eslint.config.js"
+  }
+}

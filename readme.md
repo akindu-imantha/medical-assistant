@@ -6,31 +6,25 @@ for blood tests, X-rays, CT, MRI, ultrasound, urine tests, and ECGs.
 
 ## Run locally
 
-Use two terminals from the project root.
-
-Backend:
+Install the frontend and backend dependencies together from the project root:
 
 ```powershell
-cd backend
-Copy-Item .env.example .env
-npm install
+npm ci
+```
+
+Create `backend/.env` from `backend/.env.example`, then add a Gemini or Groq API
+key there. Start both frontend and backend with one command:
+
+```powershell
 npm run dev
 ```
 
-Add a Gemini or Groq key to `backend/.env` and restart the backend to use cloud
-analysis. Never commit or share `.env`. Keep API keys on the backend; do not put
-them in frontend code.
+Open the Vite URL shown in the terminal (normally `http://localhost:5173`).
+For a production-style local run, use `npm start`; it builds the frontend and
+serves both the UI and API from `http://localhost:5000`.
 
-Frontend:
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The
-frontend proxies `/api` requests to `http://localhost:5000`.
+Never commit or share `.env`. Keep AI keys in backend environment variables;
+never put them in frontend code or variables prefixed with `VITE_`.
 
 ## Demo workflow
 
@@ -67,11 +61,28 @@ file. The analysis workflow uses the AI JSON endpoints described in
 
 ## Checks
 
-```powershell
-cd backend
-npm test
-npm run check
-cd ../frontend
-npm run lint
-npm run build
-```
+Run all checks from the project root: `npm run check`, `npm test`,
+`npm run lint`, and `npm run build`.
+
+## Deploy to Vercel with GitHub Actions
+
+The workflow in `.github/workflows/deploy.yml` runs checks for pull requests
+and pushes to `main`. A successful push to `main` deploys the app to Vercel.
+The Vercel config builds the Vite frontend as static assets and routes `/api`
+requests to the existing Express backend.
+
+1. Import this repository into Vercel and set the project Root Directory to the
+   repository root. The checked-in `vercel.json` provides the build settings.
+2. In GitHub, add these repository Actions secrets: `VERCEL_TOKEN`,
+   `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`. Find the organization and project
+   IDs in the Vercel project settings or its `.vercel/project.json`.
+3. In Vercel project **Settings → Environment Variables**, add the AI provider
+   keys (`GEMINI_API_KEY_1` and/or `GROQ_API_KEY`) and any optional settings
+   such as `AI_PROVIDER`, `GEMINI_MODEL`, and `GROQ_MODEL`. Select Production
+   (and Preview if needed), then redeploy after changing variables.
+4. Push to `main`, or run the workflow manually on `main`. The deploy job only
+   runs after the tests and build pass.
+
+AI keys belong in Vercel's backend runtime environment, not in GitHub Actions
+secrets, the repository, or frontend `VITE_` variables. GitHub Actions secrets
+are only for authenticating the deployment.
