@@ -16,6 +16,7 @@ function canvasToSmallJpeg(canvas) {
     resized.width = width;
     resized.height = height;
     const context = resized.getContext("2d");
+    if (!context) throw new Error("This browser could not prepare the report image. Try another browser.");
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, width, height);
     context.drawImage(canvas, 0, 0, width, height);
@@ -30,19 +31,45 @@ function canvasToSmallJpeg(canvas) {
   throw new Error("A report page is too large to send. Choose a smaller or clearer file.");
 }
 
-async function prepareImage(file) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const context = canvas.getContext("2d");
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+function loadImageElement(file) {
+  const objectUrl = URL.createObjectURL(file);
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("The report image could not be read. Choose another JPG or PNG file."));
+    };
+    image.src = objectUrl;
+  });
+}
 
-  return { reportText: "", images: [canvasToSmallJpeg(canvas)], truncated: false };
+async function prepareImage(file) {
+  const source = typeof createImageBitmap === "function"
+    ? await createImageBitmap(file)
+    : await loadImageElement(file);
+  const width = source.width || source.naturalWidth;
+  const height = source.height || source.naturalHeight;
+
+  try {
+    if (!width || !height) throw new Error("The report image has no readable dimensions. Choose another JPG or PNG file.");
+    const scale = Math.min(1, 1600 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("This browser could not prepare the report image. Try another browser.");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+
+    return { reportText: "", images: [canvasToSmallJpeg(canvas)], truncated: false };
+  } finally {
+    source.close?.();
+  }
 }
 
 async function renderScannedPdf(pdf) {
@@ -70,6 +97,7 @@ async function preparePdf(file) {
   const loadingTask = pdfjs.getDocument({ data: await file.arrayBuffer() });
   try {
     const pdf = await loadingTask.promise;
+    if (!pdf.numPages) throw new Error("This PDF has no readable pages. Choose another report file.");
     const pages = [];
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       const page = await pdf.getPage(pageNumber);

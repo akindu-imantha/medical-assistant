@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import ReportsView from "./components/ReportsView";
 import usePageTransition from "./hooks/usePageTransition";
 import { translate as t } from "./utils/i18n";
+import { readStoredValue, writeStoredValue } from "./utils/storage";
 import "./App.css";
 
 function Icon({ name }) {
@@ -24,7 +25,7 @@ const steps = [
 
 function App() {
   const [language, setLanguage] = useState(() => {
-    const savedLanguage = localStorage.getItem("app-language");
+    const savedLanguage = readStoredValue("app-language");
     return ["si", "en", "singlish"].includes(savedLanguage) ? savedLanguage : "en";
   });
   const [isLanguageChanging, setIsLanguageChanging] = useState(false);
@@ -34,7 +35,7 @@ function App() {
     window.clearTimeout(languageTimer.current);
     setIsLanguageChanging(true);
     setLanguage(nextLanguage);
-    localStorage.setItem("app-language", nextLanguage);
+    writeStoredValue("app-language", nextLanguage);
     document.documentElement.lang = nextLanguage === "si" ? "si" : "en";
     languageTimer.current = window.setTimeout(() => setIsLanguageChanging(false), 420);
   }
@@ -54,6 +55,10 @@ function App() {
   const [message, setMessage] = useState("Connecting...");
   const [status, setStatus] = useState("loading");
   const [isInitialLoading, setIsInitialLoading] = useState(true);
+
+  useEffect(() => {
+    document.documentElement.lang = language === "si" ? "si" : "en";
+  }, [language]);
 
   useEffect(() => {
     const loadingTimer = window.setTimeout(() => setIsInitialLoading(false), 850);

@@ -2,6 +2,7 @@
 import { formatFileSize, getReportFileError, REPORT_FILE_ACCEPT } from "../utils/reportFile";
 import { demoReports } from "../data/demoReports";
 import { translate as t } from "../utils/i18n";
+import { readStoredValue, writeStoredValue } from "../utils/storage";
 import "./UploadReport.css";
 
 const analysisSections = {
@@ -52,7 +53,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
   const [isDragging, setIsDragging] = useState(false);
   const [consent, setConsent] = useState(false);
   const [analysisLanguage, setAnalysisLanguage] = useState(() => {
-    const savedLanguage = localStorage.getItem("report-language");
+    const savedLanguage = readStoredValue("report-language");
     return ["si", "en", "singlish"].includes(savedLanguage) ? savedLanguage : "en";
   });
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -60,7 +61,6 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
   const [uploadProgress, setUploadProgress] = useState(0);
   const [analysis, setAnalysis] = useState(null);
   const [reportType, setReportType] = useState("unspecified");
-  const [demoReportChoice, setDemoReportChoice] = useState("");
   const [demoReport, setDemoReport] = useState(null);
   const [isTranslatingAnalysis, setIsTranslatingAnalysis] = useState(false);
   const [reportEvidence, setReportEvidence] = useState(null);
@@ -81,7 +81,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
     setAnalysisError("");
     if (nextLanguage === previousLanguage) return;
     if (!analysis) {
-      localStorage.setItem("report-language", nextLanguage);
+      writeStoredValue("report-language", nextLanguage);
       return;
     }
 
@@ -103,10 +103,10 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
         keySlot: data.provider === "gemini" ? data.keySlot ?? current.keySlot : null,
         keySlotCount: data.provider === "gemini" ? data.keySlotCount ?? current.keySlotCount : null,
       } : current);
-      localStorage.setItem("report-language", nextLanguage);
+      writeStoredValue("report-language", nextLanguage);
     } catch (translationError) {
       setAnalysisLanguage(previousLanguage);
-      localStorage.setItem("report-language", previousLanguage);
+      writeStoredValue("report-language", previousLanguage);
       setAnalysisError(translationError.message || "Could not translate the current explanation. Please try again.");
     } finally {
       setIsTranslatingAnalysis(false);
@@ -129,7 +129,6 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
 
     onFileChange(file);
     setDemoReport(null);
-    setDemoReportChoice("");
     setReportType("unspecified");
     setConsent(false);
     setAnalysis("");
@@ -142,7 +141,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
   }
 
   function loadDemoReport() {
-    const sample = demoReports.find((item) => item.id === demoReportChoice);
+    const sample = demoReports.find((item) => item.reportType === reportType);
     if (!sample) return;
 
     onFileChange(null);
@@ -187,7 +186,6 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
   function removeFile() {
     onFileChange(null);
     setDemoReport(null);
-    setDemoReportChoice("");
     setReportType("unspecified");
     setConsent(false);
     setAnalysis("");
@@ -314,31 +312,16 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
       </aside>
 
       <div className="upload-panel">
-        {selectedFile && (
-          <div className="report-type-control">
-            <label htmlFor="report-type">{analysisLanguage === "si" ? "වාර්තා වර්ගය" : "Report type"}</label>
-            <select id="report-type" value={reportType} onChange={(event) => setReportType(event.target.value)} disabled={isAnalyzing || isUpdatingAnalysis}>
-              {Object.entries(reportTypeLabels).map(([value, labels]) => <option key={value} value={value}>{analysisLanguage === "si" ? labels.si : labels.en}</option>)}
-            </select>
-            <p>{analysisLanguage === "si" ? "මෙය AI විශ්ලේෂණයට උපකාරී වන ඔබ තෝරන වර්ගයකි; වාර්තාවෙන්ම තහවුරු කර නැත." : "This is your selection to guide the explanation; the system does not independently verify the report type."}</p>
-          </div>
-        )}
-        {!hasReport && (
-          <div className="sample-preview-prompt">
-            <div>
-              <h2>{analysisLanguage === "si" ? "කෘත්‍රිම සාම්පලයකින් අත්හදා බලන්න" : "Try a synthetic sample"}</h2>
-              <p>{analysisLanguage === "si" ? "මෙම වාර්තා සියල්ලම කල්පිතයි. සැබෑ පුද්ගලයෙකුගේ තොරතුරු භාවිතා නොකරයි." : "These fictional samples contain no real-person data and are for software demonstration only."}</p>
-            </div>
-            <div className="sample-picker">
-              <label className="sr-only" htmlFor="demo-report-type">{analysisLanguage === "si" ? "සාම්පල වාර්තාව තෝරන්න" : "Choose a synthetic report"}</label>
-              <select id="demo-report-type" value={demoReportChoice} onChange={(event) => setDemoReportChoice(event.target.value)}>
-                <option value="">{analysisLanguage === "si" ? "සාම්පලයක් තෝරන්න" : "Select a sample"}</option>
-                {demoReports.map((item) => <option value={item.id} key={item.id}>{analysisLanguage === "si" ? reportTypeLabels[item.reportType].si : item.label}</option>)}
-              </select>
-              <button className="secondary-button" type="button" onClick={loadDemoReport} disabled={!demoReportChoice || isAnalyzing}>{analysisLanguage === "si" ? "සාම්පලය භාවිතා කරන්න" : "Load sample"}</button>
-            </div>
-          </div>
-        )}
+        <div className="report-type-control">
+          <label htmlFor="report-type">{analysisLanguage === "si" ? "වාර්තා වර්ගය" : "Report type"}</label>
+          <select id="report-type" value={reportType} onChange={(event) => setReportType(event.target.value)} disabled={isAnalyzing || isUpdatingAnalysis}>
+            {Object.entries(reportTypeLabels).map(([value, labels]) => <option key={value} value={value}>{analysisLanguage === "si" ? labels.si : labels.en}</option>)}
+          </select>
+          <p>{hasReport
+            ? (analysisLanguage === "si" ? "මෙය AI විශ්ලේෂණයට උපකාරී වන ඔබ තෝරන වර්ගයකි; වාර්තාවෙන්ම තහවුරු කර නැත." : "This is your selection to guide the explanation; the system does not independently verify the report type.")
+            : (analysisLanguage === "si" ? "කල්පිත සාම්පලයක් භාවිතා කිරීමට වාර්තා වර්ගයක් තෝරන්න." : "Choose a report type to try a fictional sample.")}</p>
+          {!hasReport && <button className="secondary-button" type="button" onClick={loadDemoReport} disabled={reportType === "unspecified" || isAnalyzing}>{analysisLanguage === "si" ? "සාම්පලය භාවිතා කරන්න" : "Load sample"}</button>}
+        </div>
         <div
           className={`drop-zone${isDragging ? " is-dragging" : ""}${error ? " has-error" : ""}`}
           onDragEnter={handleDragEnter}

@@ -198,9 +198,8 @@
 .analysis-consent { display: grid; gap: 8px; }
 .report-type-control { display: grid; gap: 8px; margin-bottom: 20px; }
 .report-type-control label { color: var(--ink); font-size: 14px; font-weight: 600; }
-.report-type-control select, .sample-picker select { width: min(100%, 360px); min-height: 44px; padding: 10px 12px; border: 1px solid #cbd8d1; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; }
+.report-type-control select { width: min(100%, 360px); min-height: 44px; padding: 10px 12px; border: 1px solid #cbd8d1; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; }
 .report-type-control p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.sample-picker { display: flex; align-items: center; gap: 10px; }
 .sample-report-note { color: var(--muted) !important; font-size: 13px !important; }
 .analysis-consent label { display: flex; align-items: flex-start; gap: 10px; color: var(--ink); font-size: 14px; line-height: 1.6; }
 .analysis-consent input { flex: 0 0 auto; margin-top: 4px; accent-color: var(--brand); }
@@ -211,36 +210,7 @@
 .report-analysis-result h2 { margin: 0 0 12px; font-size: 20px; }
 .report-analysis-result p { margin: 0; color: var(--ink); font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
 
-.sample-preview-prompt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-top: 24px;
-  padding: 24px;
-  border: 1px solid #d7e9e0;
-  border-radius: 16px;
-  background: #eff8f4;
-}
-
-.sample-preview-prompt h2 {
-  margin: 0 0 8px;
-  font-size: 18px;
-}
-
-.sample-preview-prompt p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.sample-preview-prompt button { flex-shrink: 0; }
-
 @media (max-width: 600px) {
-  .sample-preview-prompt { flex-direction: column; align-items: stretch; padding: 18px; }
-  .sample-picker { align-items: stretch; flex-direction: column; }
-  .sample-picker select { width: 100%; }
   .upload-view { padding-block: 24px 44px; }
   .upload-panel { padding: 18px; }
   .drop-zone { padding: 28px 16px; }

@@ -3,15 +3,17 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
 const backendPort = process.env.PORT || "5000";
+const childEnvironment = { ...process.env, PORT: backendPort };
+delete childEnvironment.ELECTRON_RUN_AS_NODE;
 const children = [
   spawn(process.execPath, ["--watch", "server.js"], {
     cwd: path.join(root, "backend"),
-    env: { ...process.env, PORT: backendPort },
+    env: childEnvironment,
     stdio: "inherit",
   }),
   spawn(process.execPath, [path.join(root, "node_modules", "vite", "bin", "vite.js")], {
     cwd: path.join(root, "frontend"),
-    env: { ...process.env, PORT: backendPort },
+    env: childEnvironment,
     stdio: "inherit",
   }),
 ];
