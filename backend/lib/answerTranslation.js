@@ -30,15 +30,21 @@ function translateTime(answer, language) {
   return day[language] + " " + period[language];
 }
 
-const noFever = /(?:^|[.!?,;])\s*(?:(?:mata\s+)?una\s+(?:nehe|nahe|naha|n[ae]e|n[ae])|(?:මට\s+)?උණ(?:ක්)?\s+නැහැ|no fever)(?=$|[.!,;])/iu;
-const tired = /\bmahansi(?:yi|i|yai)?\b/iu;
+const noFever = /(?:^|[.!?,;])\s*(?:(?:mata\s+)?una\s+(?:nehe|nahe|naha|n[ae]e|n[ae])|(?:මට\s+)?උණ(?:ක්)?\s+(?:නැහැ|නෑ|නැත|නොමැත)|no fever|i (?:do not|don['’]t) have (?:a )?fever)(?=$|[.!,;])/iu;
+const tired = /\b(?:mahansi(?:yi|i|yai)?|tired|fatigued?)\b|මහන්සි|වෙහෙස/iu;
+const glossary = {
+  en: { tired: "tired", noFever: "No fever", days: "for # days" },
+  si: { tired: "මහන්සියි", noFever: "උණ නැහැ", days: "දවස් #ක් තිස්සේ" },
+  singlish: { tired: "mahansiyi", noFever: "una nehe", days: "dawas #k thisse" },
+};
 
-function meaningHints(answer) {
+function meaningHints(answer, language) {
   const hints = [];
+  const words = glossary[language] || glossary.en;
   const duration = answer.match(/\b(?:dawas|davas|dina)\s*(\d+)\s*k?\s+(?:idan|indala|thisse|tisse)\b/i);
-  if (duration) hints.push("Duration: for " + duration[1] + " days. The suffix k is not thousands.");
-  if (tired.test(answer)) hints.push("mahansi means tired or fatigued.");
-  if (noFever.test(answer)) hints.push("The speaker explicitly denies fever. Preserve that denial.");
+  if (duration) hints.push("Duration in days (k is a suffix): " + words.days.replace("#", duration[1]));
+  if (tired.test(answer)) hints.push("Use this word for tiredness, preserving any negation: " + words.tired);
+  if (noFever.test(answer)) hints.push("Include this denial of fever exactly: " + words.noFever);
   return hints;
 }
 
@@ -60,17 +66,22 @@ function checkAnswer(source, translated, language) {
   if (numbers(source) !== numbers(translated)) {
     throw new Error("Preserve each number exactly, using the same digits.");
   }
-  if (language === "en" && tired.test(source) && !/\b(tired\w*|fatigu\w*|exhaust\w*|weary)\b/i.test(translated)) {
-    throw new Error("Preserve the reference to tiredness in English.");
+  const fatigue = {
+    en: /\b(tired\w*|fatigu\w*|exhaust\w*|weary)\b/i,
+    si: /මහන්සි|වෙහෙස|තෙහෙට්ටු|විඩා/u,
+    singlish: /\b(?:mahansi|mahansiy|wehes|vehes|thæhettu|thehettu|tired|fatigu)/i,
+  };
+  if (tired.test(source) && fatigue[language] && !fatigue[language].test(translated)) {
+    throw new Error("Preserve tiredness using the word " + glossary[language].tired);
   }
   if (noFever.test(source)) {
     const denial = {
       en: /\b(?:no|without|den(?:y|ies|ied)|not|[a-z]+n['’]t)\s+(?:(?:have|had|any|a|having)\s+)*fever\b|\bfever\s+(?:is\s+)?absent\b/i,
-      si: /උණ(?:ක්)?\s+(?:නැ|නො)/u,
+      si: /උණ(?:ක්)?\s+(?:නැහැ|නැත|නැති|නෑ|නොමැත|නොතිබ|නොවීය)/u,
       singlish: /\b(?:una|fever)(?:k)?\s+(?:nehe|nahe|naha|n[ae]e?|nathi)\b/i,
     };
     if (denial[language] && !denial[language].test(translated)) {
-      throw new Error("Preserve the explicit denial of fever in the requested language.");
+      throw new Error("Preserve the explicit denial of fever: " + glossary[language].noFever);
     }
   }
 }

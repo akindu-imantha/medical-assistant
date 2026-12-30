@@ -83,6 +83,10 @@ test("guard duration, fatigue and fever denial without inferring fever from an u
   assert.deepEqual(meaningHints("mokakuth una nehe"), []);
   assert.doesNotThrow(() => checkAnswer(original, "I have been tired for 3 days. No fever.", "en"));
   assert.doesNotThrow(() => checkAnswer(original, "දවස් 3ක් මට මහන්සියි. උණ නැහැ.", "si"));
+  assert.doesNotThrow(() => checkAnswer(original, "දවස් 3ක් තිස්සේ මට මහන්සියි. උණක් නෑ.", "si"));
+  assert.match(meaningHints(original, "si").join(" "), /දවස් 3ක් තිස්සේ.*මහන්සියි.*උණ නැහැ/);
+  assert.throws(() => checkAnswer("I am tired.", "මම තරහින් සිටිමි.", "si"), /tiredness/);
+  assert.throws(() => checkAnswer("I do not have a fever.", "උණ තියෙනවා.", "si"), /denial/);
   assert.throws(() => checkAnswer(original, "I have been tired for 30 days. No fever.", "en"), /number/);
   assert.throws(() => checkAnswer(original, "I have been tired for 3 days with fever.", "en"), /denial/);
   assert.throws(() => checkAnswer(original, "දවස් 3ක් මහන්සියි.", "en"), /Latin/);
