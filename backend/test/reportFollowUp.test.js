@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { translateTime, checkAnswer, meaningHints } = require("../lib/answerTranslation");
 const {
   buildAnswerHistory, MAX_ANSWER_HISTORY, MAX_ANSWER_LENGTH, indexHistory, readTranslations,
 } = require("../lib/reportFollowUp");
@@ -64,11 +65,36 @@ test("rejects missing, empty, duplicated or misaligned answer translations", () 
   }
 });
 
+test("short time answers keep their meaning even if the provider answers the question instead", () => {
+  const source = [{ question: "When was the test?", answer: "Iye ude." }];
+  const bad = [{ id: 0, question: "When was the test?", answer: "Yes, I did." }];
+  assert.equal(readTranslations(bad, source, "en")[0].answer, "Yesterday morning");
+  assert.equal(translateTime("yesterday morning", "si"), "ඊයේ උදේ");
+  assert.equal(translateTime("ඊයේ උදේ", "singlish"), "iye ude");
+  assert.equal(translateTime("ada hawasa", "en"), "This evening");
+  assert.equal(translateTime("heta ude", "en"), "Tomorrow morning");
+  assert.equal(translateTime("eye", "en"), null);
+  assert.equal(translateTime("iye ude idan", "en"), null);
+});
+
+test("guard duration, fatigue and fever denial without inferring fever from an unrelated phrase", () => {
+  const original = "Dawas 3k idan mata mahansiyi. Una nehe.";
+  assert.equal(meaningHints(original).length, 3);
+  assert.deepEqual(meaningHints("mokakuth una nehe"), []);
+  assert.doesNotThrow(() => checkAnswer(original, "I have been tired for 3 days. No fever.", "en"));
+  assert.doesNotThrow(() => checkAnswer(original, "දවස් 3ක් මට මහන්සියි. උණ නැහැ.", "si"));
+  assert.throws(() => checkAnswer(original, "I have been tired for 30 days. No fever.", "en"), /number/);
+  assert.throws(() => checkAnswer(original, "I have been tired for 3 days with fever.", "en"), /denial/);
+  assert.throws(() => checkAnswer(original, "දවස් 3ක් මහන්සියි.", "en"), /Latin/);
+  assert.throws(() => checkAnswer("no fever", "No fever.", "si"), /Sinhala/);
+});
+
 test("the report and visit routes translate from originals and require visit consent", async (t) => {
   process.env.AI_PROVIDER = "groq";
   process.env.GROQ_API_KEY = "test-only";
   const localFetch = globalThis.fetch;
   const calls = [];
+  let badReplies = 0;
   const pair = { id: 0, question: "When?", answer: "Yesterday" };
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     const { messages, response_format } = JSON.parse(options.body);
@@ -76,6 +102,10 @@ test("the report and visit routes translate from originals and require visit con
     const input = messages[1].content;
     calls.push({ schema, input });
     const output = { translated_history: [pair] };
+    if (badReplies > 0) {
+      badReplies--;
+      output.translated_history = [{ ...pair, answer: "වැරදි භාෂාව" }];
+    }
     if (schema.name === "report_follow_up") {
       Object.assign(output, {
         summary: ["Synthetic example"], possible_causes: [], follow_up_questions: [],
@@ -115,5 +145,15 @@ test("the report and visit routes translate from originals and require visit con
   assert.equal((await changed.json()).sections.translated_history[0].answer, "iye");
   assert.match(calls.at(-1).input, /ඊයේ/);
   assert.doesNotMatch(calls.at(-1).input, /Yesterday/);
+  const retryVisit = { language: "en", consent: true, items: [{ question: "When?", answer: "ayer" }] };
+  badReplies = 1;
+  const initialCount = calls.length;
+  const corrected = await post("translate-visit-answers", retryVisit);
+  assert.equal(calls.length, initialCount + 2);
+  assert.deepEqual((await corrected.json()).answers, ["Yesterday"]);
+  badReplies = 2;
+  const rejected = await post("translate-visit-answers", retryVisit);
+  assert.equal(rejected.status, 503);
+  assert.equal((await rejected.json()).answers, undefined);
   for (const { schema } of calls) assert.ok(schema.schema.required.includes("translated_history"));
 });

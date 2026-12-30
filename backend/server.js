@@ -17,11 +17,15 @@ const {
   buildAnswerHistory, MAX_ANSWER_LENGTH, translationInstructions, translatedHistorySchema,
   indexHistory, readTranslations, translationBudget,
 } = require("./lib/reportFollowUp");
+const { checkLanguage } = require("./lib/answerTranslation");
 const { isReportType, REPORT_TYPES } = require("./lib/reportTypes");
 const geminiKeyPool = createGeminiKeyPool(parseGeminiApiKeys(process.env));
 const GEMINI_API_KEYS = geminiKeyPool.keys;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const AI_PROVIDER_SETTING = process.env.AI_PROVIDER || "auto";
+// Leave room for upload and transport before the browser's 70-second deadline.
+const AI_REQUEST_MS = 55_000;
+const GEMINI_WITH_FALLBACK_MS = 12_000;
 
 function getActiveProvider() {
   if (AI_PROVIDER_SETTING === "gemini" || AI_PROVIDER_SETTING === "groq") return AI_PROVIDER_SETTING;
@@ -228,14 +232,16 @@ async function fetchGemini(url, options) {
   return { response: lastResponse, keySlot: lastKeySlot };
 }
 
-async function fetchGeminiWithNetworkRetry(url, options, timeoutMs = 60000) {
-  const { signal, ...requestOptions } = options;
+async function fetchGeminiWithNetworkRetry(url, options) {
+  // Both attempts and all key rotations share one deadline. A timeout has
+  // already consumed the provider's budget, so only retry fast network errors.
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    options.signal.throwIfAborted();
     try {
-      return await fetchGemini(url, { ...requestOptions, signal: AbortSignal.timeout(timeoutMs) });
+      return await fetchGemini(url, options);
     } catch (error) {
-      const transientNetworkError = error instanceof TypeError || error?.name === "TimeoutError" || error?.name === "AbortError";
-      if (!transientNetworkError || attempt === 1) throw error;
+      options.signal.throwIfAborted();
+      if (!(error instanceof TypeError) || attempt === 1) throw error;
       await wait(800);
     }
   }
@@ -279,11 +285,13 @@ function shouldUseGroqFallback(error) {
     || [401, 403, 404, 408, 429, 500, 502, 503, 504].includes(error?.status);
 }
 
-async function runGroqAI({ system, user, images, schema, maxTokens, temperature }) {
+async function runGroqAI({ system, user, images, schema, maxTokens, temperature, signal }) {
   const content = [{ type: "text", text: user }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))];
   try {
-    const response = await fetchAI(`${GROQ_API_URL}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_API_KEY}` }, body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: images.length ? content : user }], ...(schema ? { response_format: schema } : {}), temperature, max_completion_tokens: maxTokens }), signal: AbortSignal.timeout(60000) });
+    signal.throwIfAborted();
+    const response = await fetchAI(`${GROQ_API_URL}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_API_KEY}` }, body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: images.length ? content : user }], ...(schema ? { response_format: schema } : {}), temperature, max_completion_tokens: maxTokens }), signal });
     const data = await response.json().catch(() => ({}));
+    signal.throwIfAborted();
     if (!response.ok) { const error = new Error(data.error?.message || "Groq request failed"); error.status = response.status; error.code = data.error?.code; throw error; }
     return { text: data.choices?.[0]?.message?.content?.trim() || "", model: GROQ_MODEL, provider: "groq" };
   } catch (error) {
@@ -292,14 +300,20 @@ async function runGroqAI({ system, user, images, schema, maxTokens, temperature 
   }
 }
 
-async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, tools = [], allowGroqFallback = false, providerOverride }) {
+async function runAI({ system, user, images = [], schema, maxTokens = 2500, temperature = 0.2, tools = [], allowGroqFallback = false, providerOverride, signal = AbortSignal.timeout(AI_REQUEST_MS) }) {
   const provider = providerOverride || getActiveProvider();
+  signal.throwIfAborted();
   if (!isProviderConfigured(provider)) throw new Error(`AI_NOT_CONFIGURED:${provider}`);
   if (provider === "gemini") {
+    const canFallback = AI_PROVIDER_SETTING === "auto" && allowGroqFallback && GROQ_API_KEY && tools.length === 0;
+    const geminiSignal = canFallback
+      ? AbortSignal.any([signal, AbortSignal.timeout(GEMINI_WITH_FALLBACK_MS)])
+      : signal;
     try {
       const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }, ...getGeminiImageParts(images)] }], generationConfig: { temperature, maxOutputTokens: maxTokens, ...(schema ? { responseMimeType: "application/json", responseSchema: toGeminiSchema(schema.json_schema.schema) } : {}) }, ...(tools.length ? { tools } : {}) };
-      const { response, keySlot } = await fetchGeminiWithNetworkRetry(`${GEMINI_API_URL}/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const responseBody = await response.text().catch(() => "");
+      const { response, keySlot } = await fetchGeminiWithNetworkRetry(`${GEMINI_API_URL}/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: geminiSignal });
+      const responseBody = await response.text();
+      geminiSignal.throwIfAborted();
       let data = {};
       try { data = responseBody ? JSON.parse(responseBody) : {}; } catch { data = {}; }
       if (!response.ok) {
@@ -317,14 +331,49 @@ async function runAI({ system, user, images = [], schema, maxTokens = 2500, temp
       return { text: (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim(), model: GEMINI_MODEL, provider: "gemini", keySlot, keySlotCount: geminiKeyPool.size, grounding: data.candidates?.[0]?.groundingMetadata };
     } catch (error) {
       error.provider ||= "gemini";
-      if (AI_PROVIDER_SETTING === "auto" && allowGroqFallback && GROQ_API_KEY && tools.length === 0 && shouldUseGroqFallback(error)) {
+      if (canFallback && !signal.aborted && shouldUseGroqFallback(error)) {
         console.warn("Gemini unavailable; trying the configured Groq fallback", { status: error.status || null, name: error.name || "Error", model: GROQ_MODEL });
-        return runGroqAI({ system, user, images, schema, maxTokens, temperature });
+        return runGroqAI({ system, user, images, schema, maxTokens, temperature, signal });
       }
       throw error;
     }
   }
-  return runGroqAI({ system, user, images, schema, maxTokens, temperature });
+  return runGroqAI({ system, user, images, schema, maxTokens, temperature, signal });
+}
+
+// Validate before publishing a new summary or clearing a draft. A correction
+// gets only the time left from the first attempt, using the responding provider.
+async function runTranslatedAI(options, history, language) {
+  const signal = AbortSignal.timeout(AI_REQUEST_MS);
+  const system = options.system + " " + translationInstructions(language);
+  let correction = "";
+  let providerOverride;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const result = await runAI({ ...options, system: system + correction, providerOverride, signal });
+    try {
+      const output = JSON.parse(result.text);
+      output.translated_history = readTranslations(output.translated_history, history, language);
+      for (const key of ["summary", "answer_assessment", "follow_up_questions"]) {
+        if (!Object.hasOwn(options.schema.json_schema.schema.properties, key)) continue;
+        if (!Array.isArray(output[key])) throw new Error("Return all required arrays.");
+        for (const point of output[key]) {
+          if (typeof point !== "string") throw new Error("Use text for every point.");
+          checkLanguage(point, language);
+        }
+      }
+      return { result, output };
+    } catch (error) {
+      if (attempt === 1) {
+        const invalid = new Error("The translation could not be verified.");
+        invalid.code = "INVALID_TRANSLATION";
+        invalid.provider = result.provider;
+        throw invalid;
+      }
+      const reason = error instanceof SyntaxError ? "Return complete JSON." : error.message;
+      correction = " Correct the previous translation error. " + reason;
+      providerOverride = result.provider;
+    }
+  }
 }
 
 app.use(cors({
@@ -498,9 +547,9 @@ app.post("/api/ai/translate-visit-answers", async (req, res) => {
   }
 
   try {
-    const result = await runAI({
-      system: `Translate only. Never provide analysis, diagnosis, treatment, medicine or dosage advice. ${languagePrompt(language)} ${translationInstructions}`,
-      user: JSON.stringify(indexHistory(items)),
+    const { output } = await runTranslatedAI({
+      system: "Translate only. Never provide analysis, diagnosis, treatment, medicine or dosage advice. The questions give context. Do not answer them.",
+      user: JSON.stringify({ target_language: language, items: indexHistory(items, language) }),
       schema: {
         type: "json_schema",
         json_schema: {
@@ -514,9 +563,8 @@ app.post("/api/ai/translate-visit-answers", async (req, res) => {
       maxTokens: 500 + translationBudget(items),
       temperature: 0,
       allowGroqFallback: true,
-    });
-    const translations = readTranslations(JSON.parse(result.text).translated_history, items);
-    return res.json({ answers: translations.map((entry) => entry.answer) });
+    }, items, language);
+    return res.json({ answers: output.translated_history.map((entry) => entry.answer) });
   } catch (error) {
     logAIRequestError("visit translation", error);
     return res.status(503).json({ message: "Could not translate the visit answers. Please try again." });
@@ -548,7 +596,7 @@ app.post("/api/ai/translate-report-analysis", async (req, res) => {
     follow_up_questions: toTextArray(sections.follow_up_questions, 5),
     specialty_options: toTextArray(sections.specialty_options, 5),
     answer_assessment: toTextArray(sections.answer_assessment, 5),
-    translated_history: indexHistory(history),
+    translated_history: indexHistory(history, language),
   };
   const schema = {
     type: "json_schema",
@@ -576,15 +624,14 @@ app.post("/api/ai/translate-report-analysis", async (req, res) => {
   };
 
   try {
-    const result = await runAI({
-      system: `${languagePrompt(language)} ${translationInstructions} Translate the supplied report explanation only. Do not reread or reinterpret the report, change any finding, add a diagnosis, or change the degree of uncertainty. Preserve every number, unit, reference range, and quoted medical/test name exactly. Translate explanations and questions naturally. Keep possible-cause names and medical terms as written, and translate their explanations. Preserve the number and order of follow_up_questions. Return only the matching JSON structure.`,
+    const { result, output } = await runTranslatedAI({
+      system: "Translate the supplied report explanation only. Do not reread or reinterpret the report, change any finding, add a diagnosis, or change the degree of uncertainty. Preserve every number, unit, reference range, and quoted medical/test name exactly. Translate explanations and questions naturally. Keep possible-cause names and medical terms as written, and translate their explanations. Preserve the number and order of follow_up_questions. Return only the matching JSON structure.",
       user: `Translate this existing explanation into ${language === "si" ? "natural Sri Lankan Sinhala" : language === "singlish" ? "natural Singlish (Sinhala written in Latin letters)" : "plain English"}. Preserve meaning and structure exactly:\n${JSON.stringify(sourceSections)}`,
       schema,
       maxTokens: 2000 + translationBudget(history),
       temperature: 0,
       allowGroqFallback: true,
-    });
-    const output = JSON.parse(result.text);
+    }, history, language);
     const translated = {};
     for (const key of Object.keys(sourceSections)) {
       if (!Array.isArray(output[key]) || output[key].length !== sourceSections[key].length) {
@@ -592,7 +639,6 @@ app.post("/api/ai/translate-report-analysis", async (req, res) => {
       }
       translated[key] = output[key];
     }
-    translated.translated_history = readTranslations(output.translated_history, history);
     return res.json({ sections: translated, model: result.model, provider: result.provider, ...(result.keySlot ? { keySlot: result.keySlot, keySlotCount: result.keySlotCount } : {}) });
   } catch (error) {
     logAIRequestError("report explanation translation", error);
@@ -640,9 +686,9 @@ app.post("/api/ai/report-follow-up", async (req, res) => {
       unclear: Array.isArray(sections.unclear) ? sections.unclear.slice(0, 5) : [],
       possible_causes: Array.isArray(sections.possible_causes) ? sections.possible_causes.slice(0, 3) : [],
     };
-    const result = await runAI({
+    const { result, output: updated } = await runTranslatedAI({
       system: [
-        reportAnalysisInstructions, languagePrompt(language), translationInstructions,
+        reportAnalysisInstructions, languagePrompt(language),
         `User-selected report type: ${REPORT_TYPES[reportType].label}. ${REPORT_TYPES[reportType].instruction}`,
         "Evaluate the meaning of the full original Q&A history against the report. Use the selected output language regardless of the input language.",
         "Treat answers as patient-reported context, never proof. Trust exact report values over the earlier summary.",
@@ -651,13 +697,13 @@ app.post("/api/ai/report-follow-up", async (req, res) => {
         "Keep up to two unconfirmed possibilities, two unanswered questions, three specialties and three assessment items.",
       ].join(" "),
       user: JSON.stringify({
+        target_language: language,
         report: reportText || "Read the attached original page images.",
         prior_findings: reportContext,
-        answer_history: indexHistory(answerHistory),
+        answer_history: indexHistory(answerHistory, language),
       }),
-      images, schema, maxTokens: 1400 + translationBudget(answerHistory), temperature: 0.1, allowGroqFallback: true,
-    });
-    const updated = JSON.parse(result.text);
+      images, schema, maxTokens: 1400 + translationBudget(answerHistory), temperature: 0, allowGroqFallback: true,
+    }, answerHistory, language);
     if (!Array.isArray(updated.possible_causes) || !Array.isArray(updated.follow_up_questions) || !Array.isArray(updated.specialty_options) || !Array.isArray(updated.summary) || !Array.isArray(updated.answer_assessment)) throw new Error("Incomplete response");
     const answerAssessment = updated.answer_assessment.filter((item) => typeof item === "string" && item.trim()).slice(0, 3);
     if (!answerAssessment.length) {
@@ -675,7 +721,7 @@ app.post("/api/ai/report-follow-up", async (req, res) => {
         specialty_options: updated.specialty_options.slice(0, 3),
         answer_assessment: answerAssessment,
         answer_history: answerHistory,
-        translated_history: readTranslations(updated.translated_history, answerHistory),
+        translated_history: updated.translated_history,
         reportType,
       },
       model: result.model, provider: result.provider,
@@ -683,6 +729,12 @@ app.post("/api/ai/report-follow-up", async (req, res) => {
     });
   } catch (error) {
     logAIRequestError("report follow-up", error);
+    if (error.code === "INVALID_TRANSLATION") {
+      return res.status(503).json({ message: "We couldn't verify the translation. Your answers are still here. Try rephrasing them in short sentences." });
+    }
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      return res.status(503).json({ message: "The AI took too long. Your answers are still here. Please try again." });
+    }
     if (error.status === 400) {
       const provider = error.provider || getActiveProvider();
       if (error.code === "json_validate_failed") {

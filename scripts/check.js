@@ -11,6 +11,7 @@ const files = [
   "backend/server.js",
   "backend/app.js",
   "backend/lib/geminiKeyPool.js",
+  "backend/lib/answerTranslation.js",
   "backend/lib/reportFollowUp.js",
   "backend/lib/reportTypes.js",
   "backend/lib/reportFiles.js",

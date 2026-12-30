@@ -80,7 +80,7 @@ export default function DoctorVisitChat({ language = "en" }) {
     try {
       const response = await fetch("/api/ai/translate-visit-answers", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        signal: request.current.signal,
+        signal: AbortSignal.any([request.current.signal, AbortSignal.timeout(70_000)]),
         body: JSON.stringify({ items, language: targetLanguage, consent: true }),
       });
       if (!response.ok) throw new Error();

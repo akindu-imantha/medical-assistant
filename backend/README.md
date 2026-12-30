@@ -24,8 +24,10 @@ ECG reports. It does not independently verify the selected type. The prototype
 does not support DICOM image files or raw ECG waveform analysis.
 
 AI analysis requires a configured cloud provider key in `.env` and network
-access. Gemini is preferred in `AI_PROVIDER=auto`; report analysis can fall back
-to Groq when configured. Doctor search specifically uses Gemini Google Search
+access. With `AI_PROVIDER=auto` and both providers configured, report and
+translation requests give Gemini up to 12 seconds before switching to Groq
+on a timeout. The providers and retries share 55 seconds, leaving time for
+transfer before the browser's 70-second timeout. Doctor search uses Gemini Google Search
 grounding to return current links. Search results are not endorsements; verify
 practitioner registration and facility information through linked official
 sources.
@@ -40,10 +42,15 @@ The API routes used by the demo are:
 - `POST /api/ai/report-follow-up` uses optional symptom details and answers in
   any input language. It returns the original `answer_history` and a separate
   `translated_history` for display. The server checks that each translated pair
-  has the correct index before accepting the result.
+  has the correct index. It checks script, numbers, and some common Singlish
+  phrases, including an explicit denial of fever. Ambiguous translations can
+  still be incorrect. Review the original before relying on a translation.
 - `POST /api/ai/translate-visit-answers` accepts explicit `consent: true`, a
   target `language` (`en`, `si`, or `singlish`), and up to four `items` with
   `question` and `answer` strings. It returns translated answers in input order.
+  A small vocabulary handles standalone day and time phrases such as
+  `iye ude`. If validation fails, the server requests one correction within
+  the same time limit. If that also fails the user can edit the original draft.
 - `POST /api/ai/providers`: searches current web listings for a requested
   specialty and Sri Lankan district.
 - `GET /api/ai/status`: checks configured provider/model availability.

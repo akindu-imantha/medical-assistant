@@ -121,7 +121,7 @@ function UploadReport({ selectedFile, fileSaved, onFileChange, onBack, onPrepare
     setPendingLanguage(nextLanguage);
     try {
       const response = await fetch("/api/ai/translate-report-analysis", {
-        signal: requests.current.signal,
+        signal: AbortSignal.any([requests.current.signal, AbortSignal.timeout(70_000)]),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sections: analysis, language: nextLanguage }),
@@ -269,7 +269,8 @@ function UploadReport({ selectedFile, fileSaved, onFileChange, onBack, onPrepare
       const evidence = reportEvidence ?? await prepareEvidence();
       setReportEvidence(evidence);
       const response = await fetch("/api/ai/report-follow-up", {
-        method: "POST", signal: requests.current.signal, headers: { "Content-Type": "application/json" },
+        method: "POST", signal: AbortSignal.any([requests.current.signal, AbortSignal.timeout(70_000)]),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reportEvidence: evidence, sections: analysis, answers: followUpAnswers, additionalContext, reportType, language: analysisLanguage }),
       });
       const data = await response.json();
