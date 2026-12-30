@@ -137,6 +137,13 @@ test("the report and visit routes translate from originals and require visit con
   assert.equal(calls.length, 0);
   const translated = await post("translate-visit-answers", { ...visit, consent: true });
   assert.deepEqual((await translated.json()).answers, ["Yesterday"]);
+  assert.equal(calls.length, 0);
+  const mixed = await post("translate-visit-answers", {
+    language: "en", consent: true,
+    items: [{ question: "When?", answer: "iye ude" }, { question: "When?", answer: "ayer" }],
+  });
+  assert.deepEqual((await mixed.json()).answers, ["Yesterday morning", "Yesterday"]);
+  assert.deepEqual(JSON.parse(calls[0].input).items.map((item) => item.answer), ["ayer"]);
 
   const followUp = await post("report-follow-up", {
     reportEvidence: { reportText: "Synthetic test report" },
@@ -157,7 +164,14 @@ test("the report and visit routes translate from originals and require visit con
   assert.deepEqual((await corrected.json()).answers, ["Yesterday"]);
   badReplies = 2;
   const rejected = await post("translate-visit-answers", retryVisit);
-  assert.equal(rejected.status, 503);
+  assert.equal(rejected.status, 422);
   assert.equal((await rejected.json()).answers, undefined);
+  t.mock.method(globalThis, "fetch", async () => Response.json({ error: { message: "Busy" } }, { status: 429 }));
+  const busy = await post("translate-visit-answers", retryVisit);
+  assert.equal(busy.status, 429);
+  const localTime = await post("translate-visit-answers", {
+    language: "si", consent: true, items: [{ question: "When?", answer: "iye ude" }],
+  });
+  assert.deepEqual((await localTime.json()).answers, ["ඊයේ උදේ"]);
   for (const { schema } of calls) assert.ok(schema.schema.required.includes("translated_history"));
 });

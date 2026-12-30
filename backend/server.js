@@ -17,7 +17,7 @@ const {
   buildAnswerHistory, MAX_ANSWER_LENGTH, translationInstructions, translatedHistorySchema,
   indexHistory, readTranslations, translationBudget,
 } = require("./lib/reportFollowUp");
-const { checkLanguage } = require("./lib/answerTranslation");
+const { checkLanguage, translateTime } = require("./lib/answerTranslation");
 const { isReportType, REPORT_TYPES } = require("./lib/reportTypes");
 const geminiKeyPool = createGeminiKeyPool(parseGeminiApiKeys(process.env));
 const GEMINI_API_KEYS = geminiKeyPool.keys;
@@ -345,14 +345,15 @@ async function runAI({ system, user, images = [], schema, maxTokens = 2500, temp
 // gets only the time left from the first attempt, using the responding provider.
 async function runTranslatedAI(options, history, language) {
   const signal = AbortSignal.timeout(AI_REQUEST_MS);
-  const system = options.system + " " + translationInstructions(language);
+  const translateQuestions = options.schema.json_schema.name !== "visit_translations";
+  const system = options.system + " " + translationInstructions(language, translateQuestions);
   let correction = "";
   let providerOverride;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const result = await runAI({ ...options, system: system + correction, providerOverride, signal });
     try {
       const output = JSON.parse(result.text);
-      output.translated_history = readTranslations(output.translated_history, history, language);
+      output.translated_history = readTranslations(output.translated_history, history, language, translateQuestions);
       for (const key of ["summary", "answer_assessment", "follow_up_questions"]) {
         if (!Object.hasOwn(options.schema.json_schema.schema.properties, key)) continue;
         if (!Array.isArray(output[key])) throw new Error("Return all required arrays.");
@@ -546,27 +547,44 @@ app.post("/api/ai/translate-visit-answers", async (req, res) => {
     return res.status(400).json({ message: "Provide up to four short answers and a supported language." });
   }
 
+  // The visit form already has translated questions. Only send answers that
+  // need the model, preserving each position when mixing replies and times.
+  const answers = items.map((item) => translateTime(item.answer, language));
+  const pending = items.filter((_, index) => answers[index] === null);
+  if (!pending.length) return res.json({ answers });
   try {
     const { output } = await runTranslatedAI({
-      system: "Translate only. Never provide analysis, diagnosis, treatment, medicine or dosage advice. The questions give context. Do not answer them.",
-      user: JSON.stringify({ target_language: language, items: indexHistory(items, language) }),
+      system: "Translate only. Never provide analysis, diagnosis, treatment, medicine or dosage advice.",
+      user: JSON.stringify({ target_language: language, items: indexHistory(pending, language) }),
       schema: {
         type: "json_schema",
         json_schema: {
           name: "visit_translations", strict: true,
           schema: {
-            type: "object", properties: { translated_history: translatedHistorySchema },
+            type: "object",
+            properties: {
+              translated_history: {
+                type: "array",
+                items: {
+                  type: "object", properties: { id: { type: "integer" }, answer: { type: "string" } },
+                  required: ["id", "answer"], additionalProperties: false,
+                },
+              },
+            },
             required: ["translated_history"], additionalProperties: false,
           },
         },
       },
-      maxTokens: 500 + translationBudget(items),
+      maxTokens: 500 + translationBudget(pending),
       temperature: 0,
       allowGroqFallback: true,
-    }, items, language);
-    return res.json({ answers: output.translated_history.map((entry) => entry.answer) });
+    }, pending, language);
+    let next = 0;
+    return res.json({ answers: answers.map((answer) => answer ?? output.translated_history[next++].answer) });
   } catch (error) {
     logAIRequestError("visit translation", error);
+    if (error.status === 429) return res.status(429).json({ message: "AI translation is busy. Please try again later." });
+    if (error.code === "INVALID_TRANSLATION") return res.status(422).json({ message: "The translation could not be verified." });
     return res.status(503).json({ message: "Could not translate the visit answers. Please try again." });
   }
 });

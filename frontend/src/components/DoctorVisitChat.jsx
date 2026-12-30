@@ -83,6 +83,10 @@ export default function DoctorVisitChat({ language = "en" }) {
         signal: AbortSignal.any([request.current.signal, AbortSignal.timeout(70_000)]),
         body: JSON.stringify({ items, language: targetLanguage, consent: true }),
       });
+      if (response.status === 429) {
+        setFailed("busy");
+        return null;
+      }
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!Array.isArray(data.answers) || data.answers.length !== items.length
@@ -161,7 +165,11 @@ export default function DoctorVisitChat({ language = "en" }) {
 
           {translating && <p role="status">{copy.translating}</p>}
           {failed && <div role="alert">
-            <p>{copy.failed}</p>
+            <p>{failed === "busy" ? {
+              en: "AI translation is busy. Your answers are still here. Try later or continue without AI.",
+              si: "දැනට AI පරිවර්තන සීමාවට ළඟා වෙලා. පිළිතුරු මකා නැහැ. පසුව උත්සාහ කරන්න හෝ AI නැතිව ඉදිරියට යන්න.",
+              singlish: "AI translation limit ekata awilla. Uththara makila naha. Passe try karanna nathnam AI nathuwa idiriyata yanna.",
+            }[chatLanguage] : copy.failed}</p>
             <button className="secondary-button" type="button" onClick={() => {
               setMode("local");
               setAnswers(answers.map((entry) => ({ ...entry, text: entry.original })));

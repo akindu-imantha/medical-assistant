@@ -49,7 +49,8 @@ The API routes used by the demo are:
   target `language` (`en`, `si`, or `singlish`), and up to four `items` with
   `question` and `answer` strings. It returns translated answers in input order.
   A small vocabulary handles standalone day and time phrases such as
-  `iye ude`. If validation fails, the server requests one correction within
+  `iye ude` without a cloud request. Only remaining answers and their context
+  go to the model. If validation fails, the server requests one correction within
   the same time limit. If that also fails the user can edit the original draft.
 - `POST /api/ai/providers`: searches current web listings for a requested
   specialty and Sri Lankan district.
