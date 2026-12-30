@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "node scripts/dev.js",
     "start": "npm run build && node scripts/start-backend.js",
-    "test": "node --test --test-reporter=spec --test-concurrency=1 backend/test/geminiKeyPool.test.js backend/test/reportFollowUp.test.js backend/test/reportTypes.test.js && node --test --test-reporter=spec --test-concurrency=1 backend/test/upload.test.js",
+    "test": "node --test --test-reporter=spec --test-concurrency=1 backend/test/geminiKeyPool.test.js backend/test/reportFollowUp.test.js backend/test/reportTypes.test.js frontend/test/tabSession.test.js && node --test --test-reporter=spec --test-concurrency=1 backend/test/upload.test.js",
     "check": "node scripts/check.js",
     "build": "node scripts/build-frontend.js",
     "lint": "node node_modules/eslint/bin/eslint.js --config frontend/eslint.config.js frontend/src frontend/vite.config.js frontend/eslint.config.js"

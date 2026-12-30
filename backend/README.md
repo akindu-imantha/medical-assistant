@@ -35,10 +35,15 @@ The API routes used by the demo are:
 - `POST /api/ai/analyze-report`: report text or page images, language, consent,
   and optional report type; returns summary sections, possible unconfirmed
   causes, follow-up questions, and specialty options.
-- `POST /api/ai/translate-report-analysis`: translates the existing explanation
-  without intentionally reinterpreting the findings.
-- `POST /api/ai/report-follow-up`: applies optional symptom details and answers
-  to the existing explanation.
+- `POST /api/ai/translate-report-analysis` translates the existing explanation
+  and the original Q&A into the selected language.
+- `POST /api/ai/report-follow-up` uses optional symptom details and answers in
+  any input language. It returns the original `answer_history` and a separate
+  `translated_history` for display. The server checks that each translated pair
+  has the correct index before accepting the result.
+- `POST /api/ai/translate-visit-answers` accepts explicit `consent: true`, a
+  target `language` (`en`, `si`, or `singlish`), and up to four `items` with
+  `question` and `answer` strings. It returns translated answers in input order.
 - `POST /api/ai/providers`: searches current web listings for a requested
   specialty and Sri Lankan district.
 - `GET /api/ai/status`: checks configured provider/model availability.

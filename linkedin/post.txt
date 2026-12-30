@@ -1,0 +1,16 @@
+“MCV kiyanne mokakda?”
+“What does MCV mean?”
+
+I built AI Medical Report Assistant so people in Sri Lanka can read an explanation in the language they’d use to ask that question — English, සිංහල or Singlish. 🇱🇰
+
+MCV is one of the terms in the demo’s sample blood report. The app explains unfamiliar terms, asks follow-up questions when context is missing, and helps you prepare questions for your doctor.
+
+I also added a way to check the AI’s quotes. When the app can extract text from a report, it only shows quotes that match that text. For image-only reports, it prompts you to compare the quote with the original page.
+
+Built with React, Vite, Node.js and Express, the demo includes seven synthetic reports.
+
+This educational prototype doesn’t diagnose conditions or recommend treatment. AI explanations can be wrong and should be reviewed with a qualified clinician.
+
+Would you want to see the original English medical terms alongside a Sinhala or Singlish explanation?
+
+#HealthTech #AI #ReactJS #NodeJS #SriLanka

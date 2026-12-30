@@ -1,8 +1,11 @@
-﻿import { useRef, useState } from "react";
+﻿import { useLayoutEffect, useRef, useState } from "react";
+import ReportActions from "./ReportActions";
+import OriginalAnswer from "./OriginalAnswer";
 import { formatFileSize, getReportFileError, REPORT_FILE_ACCEPT } from "../utils/reportFile";
 import { demoReports } from "../data/demoReports";
 import { translate as t } from "../utils/i18n";
 import { readStoredValue, writeStoredValue } from "../utils/storage";
+import { readTabValue, writeTabValue } from "../utils/tabSession";
 import "./UploadReport.css";
 
 const analysisSections = {
@@ -21,9 +24,14 @@ function toPointList(value, fallback) {
   return cleaned.length ? cleaned : [fallback];
 }
 
-function sendReportForAnalysis(payload, onUploadProgress) {
+function sendReportForAnalysis(payload, onUploadProgress, signal) {
   return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
     const request = new XMLHttpRequest();
+    const abort = () => request.abort();
+    signal.addEventListener("abort", abort);
+    request.addEventListener("abort", () => reject(signal.reason));
+    request.addEventListener("loadend", () => signal.removeEventListener("abort", abort));
     request.open("POST", "/api/ai/analyze-report");
     request.setRequestHeader("Content-Type", "application/json");
     request.timeout = 70_000;
@@ -46,48 +54,74 @@ function sendReportForAnalysis(payload, onUploadProgress) {
     request.send(JSON.stringify(payload));
   });
 }
-function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language }) {
+function UploadReport({ selectedFile, fileSaved, onFileChange, onBack, onPrepare, onClear, language }) {
   // ReportsView keeps this screen mounted while other pages are shown.
+  const [saved] = useState(() => readTabValue("report", {}));
   const [error, setError] = useState("");
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState(selectedFile ? `${selectedFile.name} selected.` : "");
   const [isDragging, setIsDragging] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [consent, setConsent] = useState(saved.consent === true);
   const [analysisLanguage, setAnalysisLanguage] = useState(() => {
-    const savedLanguage = readStoredValue("report-language");
+    const savedLanguage = saved.analysisLanguage ?? readStoredValue("report-language");
     return ["si", "en", "singlish"].includes(savedLanguage) ? savedLanguage : "en";
   });
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisStage, setAnalysisStage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [analysis, setAnalysis] = useState(null);
-  const [reportType, setReportType] = useState("unspecified");
-  const [demoReport, setDemoReport] = useState(null);
-  const [isTranslatingAnalysis, setIsTranslatingAnalysis] = useState(false);
+  const [analysis, setAnalysis] = useState(saved.analysis ?? null);
+  const [reportType, setReportType] = useState(saved.reportType ?? "unspecified");
+  const [demoReport, setDemoReport] = useState(() => demoReports.find((item) => item.id === saved.demoId));
+  const [pendingLanguage, setPendingLanguage] = useState("");
+  const isTranslatingAnalysis = Boolean(pendingLanguage);
   const [reportEvidence, setReportEvidence] = useState(null);
   const [analysisError, setAnalysisError] = useState("");
-  const [followUpAnswers, setFollowUpAnswers] = useState([]);
-  const [additionalContext, setAdditionalContext] = useState("");
+  const [followUpAnswers, setFollowUpAnswers] = useState(saved.followUpAnswers ?? []);
+  const [additionalContext, setAdditionalContext] = useState(saved.additionalContext ?? "");
   const [isUpdatingAnalysis, setIsUpdatingAnalysis] = useState(false);
-  const [providerDistrict, setProviderDistrict] = useState("Colombo");
-  const [providers, setProviders] = useState(null);
+  const [followUpError, setFollowUpError] = useState("");
+  const historyRef = useRef(null);
+  const busy = isAnalyzing || isUpdatingAnalysis || isTranslatingAnalysis;
+  const [providerDistrict, setProviderDistrict] = useState(saved.providerDistrict ?? "Colombo");
+  const [providers, setProviders] = useState(saved.providers ?? null);
   const [providerError, setProviderError] = useState("");
   const inputRef = useRef(null);
-  const browseRef = useRef(null);
   const dragDepth = useRef(0);
+  const requests = useRef(null);
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    requests.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  // Rebuild evidence from the tab's file on demand. Never save a second
+  // base64 copy or automatically repeat a cloud request on reload.
+  useLayoutEffect(() => {
+    writeTabValue("report", {
+      demoId: demoReport?.id, reportType, consent, analysisLanguage, analysis,
+      followUpAnswers, additionalContext, providerDistrict, providers,
+    });
+  }, [demoReport, reportType, consent, analysisLanguage, analysis, followUpAnswers, additionalContext, providerDistrict, providers]);
+
+  async function prepareEvidence() {
+    if (demoReport) return { reportText: demoReport.reportText, images: [], truncated: false };
+    const { prepareReportForAnalysis } = await import("../utils/reportAnalysis");
+    return prepareReportForAnalysis(selectedFile);
+  }
 
   async function handleAnalysisLanguageChange(nextLanguage) {
-    const previousLanguage = analysisLanguage;
-    setAnalysisLanguage(nextLanguage);
+    if (nextLanguage === analysisLanguage || busy) return;
     setAnalysisError("");
-    if (nextLanguage === previousLanguage) return;
     if (!analysis) {
+      setAnalysisLanguage(nextLanguage);
       writeStoredValue("report-language", nextLanguage);
       return;
     }
 
-    setIsTranslatingAnalysis(true);
+    setPendingLanguage(nextLanguage);
     try {
       const response = await fetch("/api/ai/translate-report-analysis", {
+        signal: requests.current.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sections: analysis, language: nextLanguage }),
@@ -103,13 +137,12 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
         keySlot: data.provider === "gemini" ? data.keySlot ?? current.keySlot : null,
         keySlotCount: data.provider === "gemini" ? data.keySlotCount ?? current.keySlotCount : null,
       } : current);
+      setAnalysisLanguage(nextLanguage);
       writeStoredValue("report-language", nextLanguage);
     } catch (translationError) {
-      setAnalysisLanguage(previousLanguage);
-      writeStoredValue("report-language", previousLanguage);
       setAnalysisError(translationError.message || "Could not translate the current explanation. Please try again.");
     } finally {
-      setIsTranslatingAnalysis(false);
+      setPendingLanguage("");
     }
   }
 
@@ -128,23 +161,12 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
     }
 
     onFileChange(file);
-    setDemoReport(null);
-    setReportType("unspecified");
-    setConsent(false);
-    setAnalysis("");
-    setAdditionalContext("");
-    setFollowUpAnswers([]);
-    setReportEvidence(null);
-    setAnalysisError("");
-    setError("");
-    setAnnouncement(`${file.name} selected. It will stay on this device unless you choose to analyze it.`);
   }
 
   function loadDemoReport() {
     const sample = demoReports.find((item) => item.reportType === reportType);
     if (!sample) return;
 
-    onFileChange(null);
     setDemoReport(sample);
     setReportType(sample.reportType);
     setConsent(false);
@@ -185,34 +207,19 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
 
   function removeFile() {
     onFileChange(null);
-    setDemoReport(null);
-    setReportType("unspecified");
-    setConsent(false);
-    setAnalysis("");
-    setAdditionalContext("");
-    setFollowUpAnswers([]);
-    setReportEvidence(null);
-    setAnalysisError("");
-    setError("");
-    setAnnouncement("File removed. Choose another report when you’re ready.");
-    inputRef.current.value = "";
-    browseRef.current.focus();
+    requestAnimationFrame(() => document.getElementById("browse-report")?.focus());
   }
 
   async function analyzeReport() {
-    if ((!selectedFile && !demoReport) || !consent || isAnalyzing) return;
+    if ((!selectedFile && !demoReport) || !consent || busy) return;
 
     setIsAnalyzing(true);
     setAnalysisStage("preparing");
     setUploadProgress(0);
-    setAnalysis("");
     setAnalysisError("");
 
     try {
-      const { prepareReportForAnalysis } = await import("../utils/reportAnalysis");
-      const prepared = demoReport
-        ? { reportText: demoReport.reportText, images: [], truncated: false }
-        : await prepareReportForAnalysis(selectedFile);
+      const prepared = await prepareEvidence();
       setReportEvidence(prepared);
       setAnalysisStage("uploading");
       const data = await sendReportForAnalysis(
@@ -221,6 +228,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
           setUploadProgress(progress);
           if (progress >= 100) setAnalysisStage("analyzing");
         },
+        requests.current.signal,
       );
 
       if (!data.sections || !Array.isArray(data.sections.source_quotes)) {
@@ -242,6 +250,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
           : sections.summary,
       });
       setFollowUpAnswers(Array(data.sections.follow_up_questions?.length || 0).fill(""));
+      setProviders(null);
     } catch (requestError) {
       setAnalysisError(requestError.message || "The report could not be explained right now.");
     } finally {
@@ -252,13 +261,21 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
 
   async function updateAnalysisWithAnswers(event) {
     event.preventDefault();
+    if (busy || !hasReport || !consent) return;
     setIsUpdatingAnalysis(true);
+    setFollowUpError("");
     setAnalysisError("");
     try {
-      const response = await fetch("/api/ai/report-follow-up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reportEvidence, sections: analysis, answers: followUpAnswers, additionalContext, reportType, language: analysisLanguage }) });
+      const evidence = reportEvidence ?? await prepareEvidence();
+      setReportEvidence(evidence);
+      const response = await fetch("/api/ai/report-follow-up", {
+        method: "POST", signal: requests.current.signal, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reportEvidence: evidence, sections: analysis, answers: followUpAnswers, additionalContext, reportType, language: analysisLanguage }),
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not update the analysis.");
-      if (!data.sections || !Array.isArray(data.sections.summary) || !Array.isArray(data.sections.answer_history)) {
+      if (!Array.isArray(data.sections?.summary) || !Array.isArray(data.sections.answer_history)
+        || data.sections.translated_history?.length !== data.sections.answer_history.length) {
         throw new Error("The updated explanation was incomplete. Your answers have not been cleared.");
       }
       setAnalysis((current) => ({
@@ -271,12 +288,13 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
       }));
       setFollowUpAnswers(Array(data.sections.follow_up_questions?.length || 0).fill(""));
       setAdditionalContext("");
-    } catch (err) { setAnalysisError(err.message); } finally { setIsUpdatingAnalysis(false); }
+      requestAnimationFrame(() => historyRef.current?.scrollIntoView({ block: "start" }));
+    } catch (err) { setFollowUpError(err.message); } finally { setIsUpdatingAnalysis(false); }
   }
   async function searchProviders(specialty) {
     setProviderError(""); setProviders(null);
     try {
-      const response = await fetch("/api/ai/providers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ specialty, district: providerDistrict }) });
+      const response = await fetch("/api/ai/providers", { method: "POST", signal: requests.current.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ specialty, district: providerDistrict }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not find provider listings.");
       setProviders(data);
@@ -296,25 +314,23 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
   };
   return (
     <section className="upload-view page-width" aria-labelledby="upload-title">
-      <button className="back-button" type="button" onClick={onBack}>
-        <span aria-hidden="true">←</span> Back to Home
-      </button>
+      <ReportActions onBack={onBack} backLabel="Back to Home" onClear={onClear} language={language} />
 
       <div className="upload-heading">
-        <p className="eyebrow">Your report, one step at a time</p>
-        <h1 id="upload-title">Choose your medical report</h1>
-        <p>{t("Choose a report to review. It stays in this browser tab until you choose to analyze it.", language)}</p>
+        <p className="eyebrow">{t("Your report, one step at a time", language)}</p>
+        <h1 id="upload-title">{t("Choose your medical report", language)}</h1>
+        <p>{t("Choose a medical report to understand. It stays on this device until you confirm cloud analysis.", language)}</p>
       </div>
 
       <aside className="privacy-notice" aria-labelledby="privacy-title">
         <strong id="privacy-title">{t("Your privacy matters", language)}</strong>
-        <p>{t("Do not upload real patient reports or personal medical information. If you choose analysis, report text or page images are sent to cloud AI.", language)}</p>
+        <p>{t("Do not upload real patient reports or personal medical information. If you choose analysis, extracted text or up to 3 page images are sent to the cloud AI service.", language)}</p>
       </aside>
 
       <div className="upload-panel">
         <div className="report-type-control">
           <label htmlFor="report-type">{analysisLanguage === "si" ? "වාර්තා වර්ගය" : "Report type"}</label>
-          <select id="report-type" value={reportType} onChange={(event) => setReportType(event.target.value)} disabled={isAnalyzing || isUpdatingAnalysis}>
+          <select id="report-type" value={reportType} onChange={(event) => setReportType(event.target.value)} disabled={busy}>
             {Object.entries(reportTypeLabels).map(([value, labels]) => <option key={value} value={value}>{analysisLanguage === "si" ? labels.si : labels.en}</option>)}
           </select>
           <p>{hasReport
@@ -355,7 +371,7 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
           <button
             className="upload-button"
             type="button"
-            ref={browseRef}
+            id="browse-report"
             onClick={() => inputRef.current.click()}
             aria-describedby="file-requirements file-error"
           >
@@ -398,23 +414,25 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
           </section>
         )}
 
-        <p className="selection-note">Your file stays in this browser tab until you refresh or remove it. File checks do not verify its contents.</p>
+        {!fileSaved && <p className="file-error" role="alert">{t("Your browser could not keep this file for refresh. You may need to select it again.", language)}</p>}
+        {analysis && !hasReport && <p className="file-error" role="alert">{t("The file could not be restored. Select it again to start a new analysis.", language)}</p>}
+        <p className="selection-note">{t("Your report and answers survive a refresh in this tab. Closing the tab ends the session. On a shared device, use Clear before leaving.", language)}</p>
         <div className="processing-notice">
           <div className="analysis-consent">
             <label htmlFor="report-analysis-language">{t("Explanation language", language)}</label>
-            <select id="report-analysis-language" value={analysisLanguage} onChange={(event) => handleAnalysisLanguageChange(event.target.value)} disabled={isAnalyzing || isTranslatingAnalysis}>
+            <select id="report-analysis-language" value={pendingLanguage || analysisLanguage} onChange={(event) => handleAnalysisLanguageChange(event.target.value)} disabled={busy || Boolean(analysis && !consent)}>
               <option value="si">සිංහල</option>
               <option value="en">English</option>
               <option value="singlish">Singlish</option>
             </select>
             {isTranslatingAnalysis && <span role="status">{analysisLanguage === "en" ? "Translating the current explanation…" : analysisLanguage === "singlish" ? "Dan thiyana explanation eka translate karanawa…" : "දැනට ඇති පැහැදිලි කිරීම පරිවර්තනය කරමින්…"}</span>}
             <label>
-              <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} disabled={!hasReport || isAnalyzing} />
-              I agree to send this report and any answers I provide to cloud AI for analysis.
+              <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} disabled={!hasReport || busy} />
+              {t("I agree to send this report and any answers I provide to cloud AI for analysis and translation.", language)}
             </label>
-              <p id="processing-note">This app does not save your file or answers. AI output may be wrong; it is not a diagnosis or treatment advice.</p>
+              <p id="processing-note">{t("AI explanations and translations can be wrong. Review them with a clinician. This is not a diagnosis or treatment advice.", language)}</p>
           </div>
-          <button className={`upload-button analysis-submit-button${isAnalyzing ? " is-loading" : ""}`} type="button" onClick={analyzeReport} disabled={!hasReport || !consent || isAnalyzing} aria-describedby="processing-note">
+          <button className={`upload-button analysis-submit-button${isAnalyzing ? " is-loading" : ""}`} type="button" onClick={analyzeReport} disabled={!hasReport || !consent || busy} aria-describedby="processing-note">
             {isAnalyzing && <span className="analysis-button-spinner" aria-hidden="true" />}{isAnalyzing ? "Analyzing…" : "Analyze Report"}
           </button>
         </div>
@@ -449,10 +467,14 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
                   <h3>{title}</h3>
                   <ul className="analysis-point-list">{analysis[key].map((point, index) => <li key={`${key}-${index}`}>{point}</li>)}</ul>
                   {key === "summary" && analysis.answer_history?.length > 0 && (
-                    <div className="follow-up-summary">
+                    <div className="follow-up-summary" ref={historyRef}>
                       <h4>{analysisLanguage === "si" ? "ඔබේ පිළිතුරු සැලකිල්ලට ගත් ආකාරය" : analysisLanguage === "singlish" ? "Oyāge answers summary ekata balapāpu hæṭi" : "How your answers inform this summary"}</h4>
-                      {analysis.answer_history.map((item, index) => (
-                        <p key={`answer-history-${index}`}><strong>Q:</strong> {item.question}<br /><strong>A:</strong> {item.answer}</p>
+                      {(analysis.translated_history ?? analysis.answer_history).map((item, index) => (
+                        <div className="answer-pair" key={`answer-history-${index}`}>
+                          <p><strong>{item.question}</strong></p>
+                          <p dir="auto">{item.answer}</p>
+                          <OriginalAnswer original={analysis.answer_history[index]?.answer} translation={item.answer} language={analysisLanguage} />
+                        </div>
                       ))}
                       {analysis.answer_assessment?.length > 0 && <ul>{analysis.answer_assessment.map((item, index) => <li key={`answer-assessment-${index}`}>{item}</li>)}</ul>}
                     </div>
@@ -478,7 +500,12 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
               {analysis.possible_causes?.length ? <ul>{analysis.possible_causes.map((cause, i) => <li key={`${cause.name}-${i}`}><strong>{cause.name}</strong> — {cause.reason} <span>{cause.uncertainty}</span></li>)}</ul> : <p>{analysisLanguage === "si" ? "වාර්තාව සහ ලබාදුන් විස්තර මත විය හැකි හේතුවක් ලැයිස්තුගත කිරීමට ප්‍රමාණවත් සාක්ෂි නැහැ. වෛද්‍යවරයෙකුට සම්පූර්ණ තත්ත්වය තක්සේරු කළ හැකියි." : analysisLanguage === "singlish" ? "Report eka saha dunna details walin possible cause ekak list karanna pramaanawath evidence naha. Clinician kenekta sampoorna thathwaya assess karanna puluwan." : "The report and details provided are not enough to list a possible cause. A clinician can assess the full situation."}</p>}
             </section>
             <form className="report-analysis-section" onSubmit={updateAnalysisWithAnswers}>
-              <h3>{t("Questions to refine the possibilities", language)}</h3>
+              <h3>{t("Questions to refine the possibilities", analysisLanguage)}</h3>
+              <p className="translation-hint">{analysisLanguage === "si"
+                ? "ඕනෑම භාෂාවකින් පිළිතුරු දෙන්න. යාවත්කාලීන කළ විට AI ඔබේ පිළිතුරු සිංහලෙන් පෙන්වයි."
+                : analysisLanguage === "singlish"
+                  ? "Ona bhashawakin uththara denna. Update kalama AI oyage uththara Singlish walin pennanawa."
+                  : "Answer in any language. When you update, AI will show your answers in English."}</p>
               <p>{analysisLanguage === "si" ? "ලක්ෂණ හෝ තුවාල ගැන කැමති විස්තර පමණක් දෙන්න. නම හෝ සම්බන්ධතා තොරතුරු ඇතුළත් කරන්න එපා. ලබාදෙන හැකියාවන් තහවුරු නොකළ ඒවා පමණයි; වෛද්‍යවරයෙකුගෙන් තහවුරු කරගන්න." : analysisLanguage === "singlish" ? "Symptoms hari injury gena oyata comfortable details witharak denna. Nama/contact details danna epa. Me possibilities confirm karala naha; clinician kenekgen verify karaganna." : "Share only details you are comfortable providing; do not include names or contact information. Any possible causes are unconfirmed and must be reviewed by a clinician."}</p>
               <label className="follow-up-question">
                 <strong>{analysisLanguage === "si" ? "ලක්ෂණ හෝ තුවාලය ගැන තවත් විස්තර (විකල්ප)" : analysisLanguage === "singlish" ? "Symptoms hari injury eka gena thawath details (optional)" : "Additional symptom or injury details (optional)"}</strong>
@@ -486,12 +513,13 @@ function UploadReport({ selectedFile, onFileChange, onBack, onPrepare, language 
                   maxLength={500}
                   value={additionalContext}
                   onChange={(event) => setAdditionalContext(event.target.value)}
-                  disabled={isUpdatingAnalysis}
+                  disabled={busy}
                   placeholder={analysisLanguage === "si" ? "උදා: හිසරදය කවදා සිටද, තුවාලය සිදු වූයේ කෙසේද?" : analysisLanguage === "singlish" ? "Ex: headache eka patan gaththe kawadada? Injury eka une kohomada?" : "For example: when did the headache start, or how did the injury happen?"}
                 />
               </label>
-              {analysis.follow_up_questions?.map((question, i) => <label key={question + i} className="follow-up-question"><strong>{i + 1}. {question}</strong><textarea maxLength={500} value={followUpAnswers[i] || ""} onChange={(event) => setFollowUpAnswers((answers) => answers.map((value, index) => index === i ? event.target.value : value))} disabled={isUpdatingAnalysis} /></label>)}
-              <button className="secondary-button" disabled={isUpdatingAnalysis || (!additionalContext.trim() && followUpAnswers.every((answer) => !answer.trim()))}>{isUpdatingAnalysis ? t("Updating…", analysisLanguage) : t("Update possible causes", analysisLanguage)}</button>
+              {analysis.follow_up_questions?.map((question, i) => <label key={question + i} className="follow-up-question"><strong>{i + 1}. {question}</strong><textarea maxLength={500} value={followUpAnswers[i] || ""} onChange={(event) => setFollowUpAnswers((answers) => answers.map((value, index) => index === i ? event.target.value : value))} disabled={busy} /></label>)}
+              <button className="secondary-button" disabled={busy || !consent || !hasReport || (!additionalContext.trim() && followUpAnswers.every((answer) => !answer.trim()))}>{isUpdatingAnalysis ? t("Updating…", analysisLanguage) : t("Update possible causes", analysisLanguage)}</button>
+              {followUpError && <p className="file-error" role="alert">{followUpError}</p>}
             </form>
             {analysis && <div className="provider-search-grid">
               <section className="report-analysis-section provider-search-box provider-search-box-primary">

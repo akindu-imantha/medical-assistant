@@ -3,12 +3,50 @@
   --ink: #203a35;
   --muted: #5d706a;
   --teal: #216e5e;
+  --page: #fff;
+  --panel: #fff;
+  --subtle: #f7faf8;
+  --tint: #eff8f4;
+  --highlight: #e1f0e8;
+  --reply: #e8eefb;
+  --border: #e3ebe6;
+  --control-border: #a8c3b8;
+  --primary: #216e5e;
+  --primary-hover: #185447;
+  --on-primary: #fff;
+  --danger: #923e30;
+  --danger-bg: #fff3ef;
+  --danger-border: #eac7bf;
   color: var(--ink);
-  background: #ffffff;
+  background: var(--page);
   font-family: "Nirmala UI", "Iskoola Pota", "Segoe UI", Arial, Helvetica, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Printed reports always use the light palette. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #ebf5f1;
+    --muted: #b1c7c1;
+    --teal: #79e0c4;
+    --page: #0e1919;
+    --panel: #172726;
+    --subtle: #122120;
+    --tint: #1c3733;
+    --highlight: #254a41;
+    --reply: #233950;
+    --border: #324a47;
+    --control-border: #628680;
+    --primary: #78dfc0;
+    --primary-hover: #9eead5;
+    --on-primary: #0d2822;
+    --danger: #ffb4a5;
+    --danger-bg: #402825;
+    --danger-border: #80514a;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -19,7 +57,7 @@ button, input { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 
 :focus-visible {
-  outline: 3px solid #267b69;
+  outline: 3px solid var(--teal);
   outline-offset: 5px;
   border-radius: 4px;
 }
@@ -43,8 +81,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   z-index: 10;
   padding: 12px 18px;
   border-radius: 8px;
-  background: var(--teal);
-  color: white;
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .skip-link:focus { top: 12px; }
 
@@ -55,7 +93,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   gap: 12px;
   padding: 32px;
   color: var(--ink);
-  background: #f7faf8;
+  background: var(--subtle);
   text-align: center;
 }
 .app-error-screen h1, .app-error-screen p { margin: 0; }
@@ -65,7 +103,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   padding: 10px 18px;
   border: 0;
   border-radius: 8px;
-  color: #fff;
-  background: var(--teal);
+  color: var(--on-primary);
+  background: var(--primary);
   cursor: pointer;
 }

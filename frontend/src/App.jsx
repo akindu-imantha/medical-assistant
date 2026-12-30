@@ -4,6 +4,7 @@ import ReportsView from "./components/ReportsView";
 import usePageTransition from "./hooks/usePageTransition";
 import { translate as t } from "./utils/i18n";
 import { readStoredValue, writeStoredValue } from "./utils/storage";
+import { readTabValue, writeTabValue } from "./utils/tabSession";
 import "./App.css";
 
 function Icon({ name }) {
@@ -13,6 +14,8 @@ function Icon({ name }) {
       {name === "report" && <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" /><path d="M14 3v6h6M8 13h8m-8 4h5" /></>}
       {name === "conversation" && <><path d="M21 11a8 8 0 0 1-8 8H8l-5 3V7a4 4 0 0 1 4-4h6a8 8 0 0 1 8 8Z" /><path d="M7 9h9m-9 4h6" /></>}
       {name === "arrow" && <path d="M4 12h16m-6-6 6 6-6 6" />}
+      {name === "moon" && <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" />}
+      {name === "sun" && <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>}
     </svg>
   );
 }
@@ -24,8 +27,15 @@ const steps = [
 ];
 
 function App() {
+  const [theme, setTheme] = useState(() => readStoredValue("app-theme") === "dark" ? "dark" : "light");
+  const nextTheme = theme === "dark" ? "light" : "dark";
+  function toggleTheme() {
+    document.documentElement.dataset.theme = nextTheme;
+    writeStoredValue("app-theme", nextTheme);
+    setTheme(nextTheme);
+  }
   const [language, setLanguage] = useState(() => {
-    const savedLanguage = readStoredValue("app-language");
+    const savedLanguage = readTabValue("language", readStoredValue("app-language"));
     return ["si", "en", "singlish"].includes(savedLanguage) ? savedLanguage : "en";
   });
   const [isLanguageChanging, setIsLanguageChanging] = useState(false);
@@ -57,6 +67,7 @@ function App() {
   const [isInitialLoading, setIsInitialLoading] = useState(true);
 
   useEffect(() => {
+    writeTabValue("language", language);
     document.documentElement.lang = language === "si" ? "si" : "en";
   }, [language]);
 
@@ -105,6 +116,9 @@ function App() {
             <button type="button" onClick={() => navigate("home")} aria-disabled={isChangingPage} aria-current={view === "home" ? "page" : undefined}>{t("Home", language)}</button>
             <button type="button" onClick={() => navigate("upload")} aria-disabled={isChangingPage} aria-current={view !== "home" ? "page" : undefined}>{t("Reports", language)}</button>
             <button className="language-toggle" type="button" onClick={toggleLanguage} aria-label={language === "en" ? "Switch language to Sinhala" : "භාෂාව English වෙත මාරු කරන්න"}>{language === "en" ? "සිංහල" : "English"}</button>
+            <button className="theme-toggle" type="button" onClick={toggleTheme} title={t(theme === "dark" ? "Light mode" : "Dark mode", language)} aria-label={t(theme === "dark" ? "Light mode" : "Dark mode", language)}>
+              <Icon name={theme === "dark" ? "sun" : "moon"} />
+            </button>
           </nav>
         </div>
       </header>

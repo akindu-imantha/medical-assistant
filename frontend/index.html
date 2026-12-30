@@ -2,6 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      try {
+        if (localStorage.getItem("app-theme") === "dark") document.documentElement.dataset.theme = "dark";
+      } catch { /* Use light mode if preferences are blocked. */ }
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A simpler way to understand medical report information and prepare for conversations with your healthcare professional." />

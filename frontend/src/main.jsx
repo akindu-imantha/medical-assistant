@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import AppErrorBoundary from './components/AppErrorBoundary.jsx'
+import { initializeTab } from './utils/tabSession'
 
+initializeTab()
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AppErrorBoundary>

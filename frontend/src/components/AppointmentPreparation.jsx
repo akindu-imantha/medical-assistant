@@ -1,16 +1,27 @@
-﻿import { useRef, useState } from "react";
+﻿import { useLayoutEffect, useReducer, useRef, useState } from "react";
+import ReportActions from "./ReportActions";
+import { readTabValue, writeTabValue } from "../utils/tabSession";
 import OfficialHealthDirectories from "./OfficialHealthDirectories";
 import DoctorVisitChat from "./DoctorVisitChat";
-import { getQuestionError, MAX_QUESTION_LENGTH } from "../utils/appointmentPreparation";
+import { checklistReducer, createChecklist, getQuestionError, MAX_QUESTION_LENGTH } from "../utils/appointmentPreparation";
 import { translate as t } from "../utils/i18n";
 import "./AppointmentPreparation.css";
 
-export default function AppointmentPreparation({ questions, dispatchQuestions, onBack, language }) {
-  const [draft, setDraft] = useState("");
+export default function AppointmentPreparation({ onBack, onClear, language }) {
+  const [questions, dispatchQuestions] = useReducer(checklistReducer, null, () => readTabValue("checklist", createChecklist()));
+  const [draft, setDraft] = useState(() => readTabValue("questionDraft", ""));
   const [error, setError] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const questionInput = useRef(null);
   const checkedCount = questions.filter((question) => question.checked).length;
+
+  useLayoutEffect(() => {
+    writeTabValue("checklist", questions);
+  }, [questions]);
+
+  useLayoutEffect(() => {
+    writeTabValue("questionDraft", draft);
+  }, [draft]);
 
   function addQuestion(event) {
     event.preventDefault();
@@ -34,15 +45,13 @@ export default function AppointmentPreparation({ questions, dispatchQuestions, o
 
   return (
     <section className="preparation-view page-width" aria-labelledby="preparation-title">
-      <button className="back-button" type="button" onClick={onBack}>
-        <span aria-hidden="true">←</span> {t("Back to Reports", language)}
-      </button>
+      <ReportActions onBack={onBack} backLabel="Back to Reports" onClear={onClear} language={language} />
       <header className="explanation-header">
         <h1 id="preparation-title">{t("Appointment Preparation", language)}</h1>
         <p>{t("Make a simple plan for your visit: what to bring, what to ask, and what next steps to confirm.", language)}</p>
         <div className="preparation-privacy">
           <strong>{t("Your checklist stays in this browser tab.", language)}</strong>
-          <p>{t("This page does not save or send checklist items. Do not enter names, contact details, or real patient records.", language)}</p>
+          <p>{t("Checklist items stay on this device. Do not enter names, contact details, or real patient records.", language)}</p>
         </div>
       </header>
 
@@ -86,7 +95,7 @@ export default function AppointmentPreparation({ questions, dispatchQuestions, o
           <p id="question-error" className="question-error" role="alert">{t(error, language)}</p>
           <p className="sr-only" role="status">{announcement}</p>
         </form>
-        <p className="preparation-memory-note">{t("Your checklist is temporary. Leaving this page or refreshing clears it.", language)}</p>
+        <p className="preparation-memory-note">{t("Refresh keeps your checklist. Clear it with your report or close this tab to end the session.", language)}</p>
       </section>
 
       <DoctorVisitChat language={language} />

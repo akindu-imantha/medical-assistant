@@ -1,7 +1,7 @@
 # AI Medical Report Assistant
 
-An educational demonstration that explains text from medical reports in English
-or Sinhala. It supports synthetic sample reports and user-selected report types
+An educational demonstration that explains text from medical reports in English,
+Sinhala, or Singlish. It supports synthetic sample reports and user-selected report types
 for blood tests, X-rays, CT, MRI, ultrasound, urine tests, and ECGs.
 
 ## Run locally
@@ -34,14 +34,33 @@ never put them in frontend code or variables prefixed with `VITE_`.
 2. Alternatively, choose one PDF, JPG, JPEG, or PNG report page. The browser
    extracts PDF text or prepares page images before analysis. DICOM imaging
    files and raw ECG waveform data are not supported.
-3. Select English or Sinhala, review the cloud-processing consent, and run the
+3. Select English, Sinhala, or Singlish, review the cloud-processing consent, and run the
    explanation. The selected report type guides the AI but is not independently
    verified.
 4. Review the report summary, possible unconfirmed causes, questions, and
    specialty options. Doctor search uses current web results with links; verify
    credentials through the linked official sources.
-5. Add optional symptom or injury details and answer follow-up questions to
-   update the explanation.
+5. Answer follow-up questions in your preferred language. Updating the report
+   displays the answers in the chosen explanation language. Expand an original
+   answer to check the translation. Language changes use the original replies.
+6. In **Appointment Preparation**, choose **Start with AI translation** to
+   translate replies into the chat language, or **Continue without AI** to
+   keep the visit conversation on the device. The checklist stays on the device.
+
+## Tab sessions and appearance
+
+Refreshing the same tab restores the page, scroll position, report, results,
+answers, and appointment preparation. A refresh does not repeat cloud requests.
+If a request was interrupted, submit it again when ready.
+
+The app uses session storage for this workspace and the tab's current history
+entry for the selected file. The browser must support both for full restoration.
+Closing the tab normally ends the session. Browser session recovery can retain
+tab data, so use **Clear & start new report** before leaving a shared device.
+Clearing the tab cannot recall data already sent to an AI provider.
+
+The header's sun or moon button switches themes. Only the theme and language
+preferences use local storage. Printed reports use the light palette.
 
 Cloud keys and an active provider connection are required for live AI analysis
 and doctor search. The synthetic samples are local demonstration inputs; tests
